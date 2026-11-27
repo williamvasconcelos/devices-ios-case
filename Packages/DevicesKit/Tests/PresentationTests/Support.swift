@@ -128,3 +128,25 @@ func waitUntil(timeout: Duration = .seconds(2), _ condition: @MainActor () -> Bo
         try await Task.sleep(for: .milliseconds(5))
     }
 }
+
+/// Connectivity the test controls.
+final class FakeNetwork: NetworkMonitoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuations: [AsyncStream<Bool>.Continuation] = []
+    private let initial: Bool
+
+    init(online: Bool) {
+        initial = online
+    }
+
+    func updates() -> AsyncStream<Bool> {
+        let (stream, continuation) = AsyncStream<Bool>.makeStream()
+        lock.withLock { continuations.append(continuation) }
+        continuation.yield(initial)
+        return stream
+    }
+
+    func set(online: Bool) {
+        lock.withLock { continuations }.forEach { $0.yield(online) }
+    }
+}

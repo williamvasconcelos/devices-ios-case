@@ -108,11 +108,15 @@ public final class DeviceFormViewModel: ObservableObject {
         do {
             switch mode {
             case .create:
-                _ = try await repository.create(draft)
-                snackbar.success("Dispositivo adicionado")
+                let created = try await repository.create(draft)
+                snackbar.success(created.isPendingSync
+                    ? "Sem conexão. O dispositivo será enviado quando a conexão voltar."
+                    : "Dispositivo adicionado")
             case let .edit(device):
-                _ = try await repository.update(id: device.id, with: draft)
-                snackbar.success("Dispositivo atualizado")
+                let updated = try await repository.update(id: device.id, with: draft)
+                snackbar.success(updated.isPendingSync
+                    ? "Sem conexão. A alteração será enviada quando a conexão voltar."
+                    : "Dispositivo atualizado")
             }
             return true
         } catch {

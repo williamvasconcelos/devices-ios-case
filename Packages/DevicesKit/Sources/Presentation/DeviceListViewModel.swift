@@ -20,16 +20,33 @@ public final class DeviceListViewModel: ObservableObject {
     @Published public var filter: DeviceFilter = .all
     @Published public private(set) var allDevices: [Device] = []
     @Published public private(set) var isRefreshing = false
+    /// Drives the "Sem conexão" banner. Assumed online until the monitor says otherwise.
+    @Published public private(set) var isOnline = true
     @Published private var hasLoadedLocal = false
     @Published private var hasFinishedFirstRefresh = false
     @Published private var refreshError: DeviceError?
 
     private let repository: DeviceRepository
     private let snackbar: SnackbarCenter
+    private let network: NetworkMonitoring?
 
-    public init(repository: DeviceRepository, snackbar: SnackbarCenter) {
+    public init(repository: DeviceRepository, snackbar: SnackbarCenter, network: NetworkMonitoring? = nil) {
         self.repository = repository
         self.snackbar = snackbar
+        self.network = network
+    }
+
+    /// Devices with an offline change waiting to be sent (shown in the banner).
+    public var pendingCount: Int {
+        allDevices.filter(\.isPendingSync).count
+    }
+
+    public var offlineBannerText: String {
+        switch pendingCount {
+        case 0: "Sem conexão. Você pode continuar usando o app; as alterações serão enviadas depois."
+        case 1: "Sem conexão. 1 alteração aguardando envio."
+        default: "Sem conexão. \(pendingCount) alterações aguardando envio."
+        }
     }
 
     public var subtitle: String {
@@ -39,6 +56,9 @@ public final class DeviceListViewModel: ObservableObject {
     public var content: Content {
         guard hasLoadedLocal else { return .loading }
         if allDevices.isEmpty {
+            if refreshError == .offline {
+                return .error("Conecte-se para carregar seus dispositivos, ou adicione um agora: ele será enviado depois.")
+            }
             if let refreshError {
                 return .error(refreshError.message)
             }
@@ -53,7 +73,15 @@ public final class DeviceListViewModel: ObservableObject {
     /// Observes the database for as long as the calling task lives (use from `.task`).
     /// The first sync starts after the first local emission, so cached data is on screen before any network result
     /// (and an offline launch with cached data shows a snackbar, not an error screen).
+    /// Also watches connectivity: when the connection comes back, queued offline changes are sent and the list synced.
     public func start() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.observeDevices() }
+            group.addTask { await self.observeNetwork() }
+        }
+    }
+
+    private func observeDevices() async {
         var firstRefresh: Task<Void, Never>?
         defer { firstRefresh?.cancel() }
         for await devices in repository.devicesStream() {
@@ -61,6 +89,17 @@ public final class DeviceListViewModel: ObservableObject {
             if !hasLoadedLocal {
                 hasLoadedLocal = true
                 firstRefresh = Task { await self.refresh() }
+            }
+        }
+    }
+
+    private func observeNetwork() async {
+        guard let network else { return }
+        for await online in network.updates() {
+            let reconnected = online && !isOnline
+            isOnline = online
+            if reconnected {
+                await refresh()
             }
         }
     }
@@ -73,8 +112,9 @@ public final class DeviceListViewModel: ObservableObject {
             hasFinishedFirstRefresh = true
         }
         do {
-            try await repository.refresh()
+            let report = try await repository.refresh()
             refreshError = nil
+            announce(report)
         } catch {
             let error = deviceError(error)
             refreshError = error
@@ -96,10 +136,23 @@ public final class DeviceListViewModel: ObservableObject {
 
     public func delete(_ device: Device) async {
         do {
-            try await repository.delete(device)
-            snackbar.success("Dispositivo removido")
+            let result = try await repository.delete(device)
+            snackbar
+                .success(result == .queued ? "Removido. A remoção será enviada quando a conexão voltar." : "Dispositivo removido")
         } catch {
             snackbar.error("Não foi possível remover. \(deviceError(error).message)")
+        }
+    }
+
+    /// Tells the user what happened to changes made offline.
+    private func announce(_ report: SyncReport) {
+        if !report.rejected.isEmpty {
+            let names = report.rejected.joined(separator: ", ")
+            snackbar.error("O servidor recusou alterações feitas offline: \(names). Elas foram descartadas.")
+        } else if report.syncedCount > 0 {
+            snackbar.success(report.syncedCount == 1
+                ? "1 alteração feita offline foi sincronizada"
+                : "\(report.syncedCount) alterações feitas offline foram sincronizadas")
         }
     }
 }

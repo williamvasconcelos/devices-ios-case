@@ -31,16 +31,20 @@ public final class DeviceInfoViewModel: ObservableObject {
     public var rows: [Row] {
         guard let device else { return [] }
         let type = Row(label: "Tipo", value: device.kind.title, isCopyable: false)
-        switch device.details {
+        var rows: [Row] = switch device.details {
         case let .video(info):
-            return [
+            [
                 type,
                 Row(label: "Número de série", value: info.serial, isCopyable: true),
                 Row(label: "Usuário", value: info.username, isCopyable: true)
             ]
         case let .alarm(info):
-            return [type, Row(label: "MAC Address", value: MACAddress.formatted(info.macAddress), isCopyable: true)]
+            [type, Row(label: "MAC Address", value: MACAddress.formatted(info.macAddress), isCopyable: true)]
         }
+        if device.isPendingSync {
+            rows.append(Row(label: "Sincronização", value: "Aguardando conexão", isCopyable: false))
+        }
+        return rows
     }
 
     public func start() async {
@@ -65,8 +69,9 @@ public final class DeviceInfoViewModel: ObservableObject {
     public func delete() async {
         guard let device else { return }
         do {
-            try await repository.delete(device)
-            snackbar.success("Dispositivo removido")
+            let result = try await repository.delete(device)
+            snackbar
+                .success(result == .queued ? "Removido. A remoção será enviada quando a conexão voltar." : "Dispositivo removido")
         } catch {
             snackbar.error("Não foi possível remover. \(deviceError(error).message)")
         }
