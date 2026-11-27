@@ -66,7 +66,6 @@ struct DeviceInfoScreen: View {
         .deleteConfirmation(for: $deviceToDelete) { _ in
             Task { await viewModel.delete() }
         }
-        .snackbarHost(container.snackbar)
     }
 
     private func header(for device: Device) -> some View {

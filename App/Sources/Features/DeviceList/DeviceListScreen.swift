@@ -54,7 +54,8 @@ struct DeviceListScreen: View {
         .deleteConfirmation(for: $deviceToDelete) { device in
             Task { await viewModel.delete(device) }
         }
-        .snackbarHost(container.snackbar)
+        // One host for the whole stack (pushed screens included). On the list it sits above the "Adicionar" button.
+        .snackbarHost(container.snackbar, bottomPadding: path.isEmpty ? 64 : Spacing.s)
     }
 
     // MARK: - Content
