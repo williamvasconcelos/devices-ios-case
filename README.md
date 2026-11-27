@@ -69,7 +69,40 @@ App (SwiftUI: Views + ViewModels, composição/DI)
 - **Data** implementa os contratos do Domain.
 - O **App** só depende de abstrações e monta as dependências num container próprio (composition root).
 
-Detalhes de fluxo de dados, sincronização e favoritos: _(em breve)_.
+### Fluxo de dados (single source of truth)
+
+```
+           lê (AsyncStream)                     grava
+  View ◀── ViewModel ◀── Repository ◀── Core Data ◀──┐
+                            │                         │
+                            └──▶ API (URLSession) ────┘  resposta de sucesso
+```
+
+1. A UI **só lê do banco local**, via `AsyncStream<[Device]>`. O stream emite o estado atual ao assinar e de novo a cada `save` do Core Data.
+2. `refresh()` busca **as duas listas em paralelo** (`/video-devices` e `/alarm-centrals`) e sincroniza cada tipo separadamente: insere os novos, atualiza os existentes e apaga os que sumiram do servidor. Se só uma das requisições falhar, o outro tipo é atualizado mesmo assim e o tipo que falhou mantém os dados locais.
+3. Criar, editar e remover chamam a API primeiro. Só a resposta de sucesso é gravada no banco, e o banco notifica a tela. Se a chamada falha, o banco não muda e o erro vira uma snackbar.
+4. **Sem conexão**, o `refresh()` falha com `.offline`, mas a tela continua mostrando os últimos dados sincronizados, porque ela nunca dependeu da rede para ler.
+
+Remover um dispositivo que já foi apagado no servidor (`404`) é tratado como sucesso: o app termina o trabalho apagando a cópia local.
+
+### Favoritos e sincronização
+
+Favoritos são **só locais** e ficam numa **entidade separada** do Core Data:
+
+| Entidade | Conteúdo | Quem escreve |
+|---|---|---|
+| `DeviceRecord` | espelho do servidor (nome, serial, MAC…) | só a sincronização e as respostas da API |
+| `FavoriteRecord` | apenas o `deviceID` favoritado | só o usuário (marcar/desmarcar) |
+
+A sincronização reescreve `DeviceRecord` à vontade e **nunca toca em `FavoriteRecord`**. Na leitura, o repositório junta as duas entidades (`isFavorite = favoritos.contains(id)`). Por isso o favorito sobrevive a qualquer refresh, mesmo quando o servidor muda os dados do dispositivo. Os testes `favoritesSurviveASyncThatUpdatesTheDevice` e `refreshKeepsFavorites` cobrem esse caso.
+
+O favorito só é apagado junto com o dispositivo: na remoção feita pelo usuário ou quando o dispositivo some do servidor. Assim, um id que volte a existir não herda um favorito antigo.
+
+> Alternativa descartada: uma coluna `isFavorite` dentro de `DeviceRecord`. Funcionaria, mas toda escrita vinda do servidor teria que lembrar de preservar o campo. Com entidades separadas, a garantia vem da estrutura, não de cuidado em cada escrita.
+
+### Concorrência com Core Data
+
+Objetos do Core Data nunca saem do contexto em que foram criados. As escritas passam por um único contexto em background, e por isso ficam serializadas. As leituras usam contextos curtos, e só valores `Device` (`Sendable`) atravessam threads. O modelo do Core Data é criado em código, não com `.xcdatamodeld`, para que `swift test` funcione na linha de comando e o esquema apareça no diff.
 
 ## Decisões técnicas e trade-offs
 
@@ -80,6 +113,9 @@ Detalhes de fluxo de dados, sincronização e favoritos: _(em breve)_.
 | Pacote local modular | Fronteiras de camada garantidas pelo compilador; testes de Domain/Data rodam com `swift test` no macOS | Um pouco mais de cerimônia (`public`) |
 | Swift 6 + concorrência estrita | Erros de concorrência viram erros de compilação | Exige cuidado com Core Data (objetos não-`Sendable`) |
 | Exceção de ATS só para o host da API | A API do case é HTTP puro | Tráfego sem TLS; em produção seria HTTPS |
+| Core Data (não Realm/GRDB) | Nativo, sem dependências e listado no case | API mais verbosa; exige disciplina de contexto com Swift 6 |
+| Filtro e busca em memória (não `NSPredicate`) | Regra pura no Domain, testável sem banco; volume pequeno de dados | Com milhares de dispositivos, migraria para predicates/paginação |
+| Escritas exigem conexão (por enquanto) | Mantém o servidor como dono dos ids e das regras de unicidade (409) | Sem fila offline ainda: planejada como diferencial |
 | SF Pro e SF Symbols no lugar de Open Sans e dos ícones do guia | Dynamic Type, acessibilidade e aparência nativa | Diferença visual pequena em relação ao protótipo |
 
 Notas da análise da API e do protótipo: [docs/discovery.md](docs/discovery.md).
