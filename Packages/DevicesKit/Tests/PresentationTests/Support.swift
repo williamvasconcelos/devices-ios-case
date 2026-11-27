@@ -56,11 +56,21 @@ final class FakeRepository: DeviceRepository, @unchecked Sendable {
         }
     }
 
-    func refresh() async throws {
+    var syncReport = SyncReport()
+    var deleteResult = WriteResult.synced
+
+    @discardableResult
+    func refresh() async throws -> SyncReport {
         record("refresh")
         if let refreshError {
             throw refreshError
         }
+        return syncReport
+    }
+
+    func syncPendingChanges() async -> SyncReport {
+        record("sync")
+        return syncReport
     }
 
     func create(_ draft: DeviceDraft) async throws -> Device {
@@ -79,11 +89,13 @@ final class FakeRepository: DeviceRepository, @unchecked Sendable {
         return createdDevice
     }
 
-    func delete(_ device: Device) async throws {
+    @discardableResult
+    func delete(_ device: Device) async throws -> WriteResult {
         record("delete \(device.id)")
         if let writeError {
             throw writeError
         }
+        return deleteResult
     }
 
     func setFavorite(_ isFavorite: Bool, deviceID: String) async throws {

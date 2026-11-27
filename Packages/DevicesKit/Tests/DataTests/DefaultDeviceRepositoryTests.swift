@@ -106,10 +106,12 @@ struct DefaultDeviceRepositoryTests {
         #expect(try await local.fetchDevices().isEmpty)
     }
 
+    /// A timeout may mean the server did receive the request, so it isn't queued (no risk of applying it twice):
+    /// the user sees the error and the device stays. (Offline deletes are queued; see OfflineRepositoryTests.)
     @Test func failedDeleteKeepsTheDevice() async throws {
         try await local.upsert(Fixture.alarm)
-        await remote.setDeleteError(.offline)
-        await #expect(throws: DeviceError.offline) { try await repository.delete(Fixture.alarm) }
+        await remote.setDeleteError(.timeout)
+        await #expect(throws: DeviceError.timeout) { try await repository.delete(Fixture.alarm) }
         #expect(try await local.fetchDevices() == [Fixture.alarm])
     }
 
