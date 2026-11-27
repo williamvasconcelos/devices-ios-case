@@ -31,7 +31,7 @@ targets:
       Release: Config/Base.xcconfig
     dependencies:
       - package: DevicesKit
-        products: [Domain, Data, DesignSystem]
+        products: [Domain, Data, Presentation, DesignSystem]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.williamvasconcelos.devices
@@ -80,3 +80,4 @@ schemes:
       targets:
         - package: DevicesKit/DomainTests
         - package: DevicesKit/DataTests
+        - package: DevicesKit/PresentationTests
