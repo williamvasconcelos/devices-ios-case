@@ -58,16 +58,30 @@ O SwiftLint também roda como build phase no Xcode. O CI (GitHub Actions) roda l
 MVVM com camadas separadas em módulos Swift Package locais:
 
 ```
-App (SwiftUI: Views + ViewModels, composição/DI)
- ├── DesignSystem   cores, tipografia e componentes do style guide
- ├── Data           APIClient, Core Data, Repository, sincronização
- │    └── Domain
- └── Domain         entidades, regras e contratos (protocolos)
+App            Views SwiftUI + AppContainer (composition root / injeção de dependência)
+ ├── Presentation   ViewModels (ObservableObject) e textos para o usuário — sem SwiftUI
+ ├── DesignSystem   cores, espaçamentos e componentes do style guide
+ ├── Data           API (URLSession), Core Data, Repository, sincronização
+ └── Domain         entidades, regras de validação/filtro e contratos (protocolos)
 ```
 
-- **Domain** não conhece rede nem banco: as regras de negócio podem ser testadas isoladamente.
+- **Domain** não conhece rede, banco nem UI: as regras de negócio são testadas isoladamente.
 - **Data** implementa os contratos do Domain.
-- O **App** só depende de abstrações e monta as dependências num container próprio (composition root).
+- **Presentation** contém os ViewModels. Eles não importam SwiftUI, então os testes rodam com `swift test` no Mac, sem simulador.
+- **App** só conhece abstrações, com uma exceção: o `AppContainer`, o único lugar que cria tipos concretos. Isso é injeção de dependência com container próprio, sem bibliotecas. Previews e testes de UI usam o mesmo container com um store em memória e um "servidor" falso.
+
+### Telas
+
+| Tela | Implementação |
+|---|---|
+| Dashboard | `NavigationStack` com título grande, `.searchable` (sempre visível, como no protótipo), chips, cards com menu kebab, *pull to refresh*, *swipe actions* (favoritar/remover) e botão "Adicionar" fixo |
+| Menu de ações | *Bottom sheet* (`.sheet` + `presentationDetents`) com altura medida do conteúdo, para respeitar o Dynamic Type |
+| Adicionar/Editar | Modal com X e "Salvar", seletor segmentado de tipo (só na criação), campos *outlined* do guia, foco que avança campo a campo e erros por campo |
+| Informações | `List` agrupada com botões de copiar, favorito e editar na toolbar e remoção com confirmação. A tela acompanha o banco ao vivo e se fecha se o dispositivo for removido |
+| Remover | `.alert` nativo com botão destrutivo (equivale ao modal do protótipo) |
+| Feedback | Snackbar própria, já que o iOS não tem uma: some sozinha, é anunciada pelo VoiceOver e aparece também sobre o formulário aberto |
+
+Estados tratados: carregando, lista vazia, sem favoritos, busca sem resultado e erro com "Tentar novamente". Quando já há dados salvos, uma falha de rede vira snackbar e a lista continua na tela.
 
 ### Fluxo de dados (single source of truth)
 
@@ -116,6 +130,8 @@ Objetos do Core Data nunca saem do contexto em que foram criados. As escritas pa
 | Core Data (não Realm/GRDB) | Nativo, sem dependências e listado no case | API mais verbosa; exige disciplina de contexto com Swift 6 |
 | Filtro e busca em memória (não `NSPredicate`) | Regra pura no Domain, testável sem banco; volume pequeno de dados | Com milhares de dispositivos, migraria para predicates/paginação |
 | Escritas exigem conexão (por enquanto) | Mantém o servidor como dono dos ids e das regras de unicidade (409) | Sem fila offline ainda: planejada como diferencial |
+| Cores do guia em fundos e ícones, tons mais escuros em textos | O verde `#00B26B` (2,8:1) e o cinza `#9DB3BD` (2,2:1) não atingem o contraste mínimo de 4,5:1 para texto | Textos verdes e cinzas ficam um pouco mais escuros que no protótipo (`#007A4A`, `#5F7379`) |
+| Tema escuro derivado | O guia não define tema escuro | As cores escuras são uma proposta minha |
 | SF Pro e SF Symbols no lugar de Open Sans e dos ícones do guia | Dynamic Type, acessibilidade e aparência nativa | Diferença visual pequena em relação ao protótipo |
 
 Notas da análise da API e do protótipo: [docs/discovery.md](docs/discovery.md).
