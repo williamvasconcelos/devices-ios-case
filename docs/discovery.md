@@ -25,7 +25,22 @@ Comportamento observado (GET reais, 27/11):
 | `id` inexistente | `404` | `{"statusCode":404,"message":"Video Device not found.","error":"Not Found"}` |
 | `id` malformado | `500` | `{"statusCode":500,"message":"Internal server error"}` |
 
-Ainda não verificado: o formato do erro de validação (`400`). Será confirmado na fase de dados.
+### Verificado com os testes de contrato (`LiveAPITests`, 27/11)
+
+Criar → listar → editar → duplicar (409) → remover → remover de novo (404) funcionou como esperado nos dois recursos. A conta ficou vazia ao final.
+
+**Erro de validação (`400`)**: formato NestJS, com `message` como **array** de strings:
+
+```json
+{"statusCode":400,"message":["macAddress must be a hexadecimal number","macAddress must be longer than or equal to 12 characters","password must be longer than or equal to 4 characters"],"error":"Bad Request"}
+```
+
+**Limites que a documentação não traz** (agora validados no app, em `DeviceDraft.Limits`):
+
+| Campo | Limite |
+|---|---|
+| `serial` | máx. **13** caracteres |
+| `name`, `username`, `password` (vídeo) | máx. **200** caracteres |
 
 ## Protótipo (Figma)
 
