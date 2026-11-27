@@ -1,0 +1,58 @@
+@testable import Domain
+import Testing
+
+struct DeviceDraftTests {
+    private func video(name: String = "Câmera", serial: String = "ABC123", username: String = "admin", password: String = "x")
+        -> DeviceDraft {
+        DeviceDraft(name: name, details: .video(VideoInfo(serial: serial, username: username, password: password)))
+    }
+
+    private func alarm(name: String = "Central", mac: String = "A0B1C2D3E4F5", password: String = "1234") -> DeviceDraft {
+        DeviceDraft(name: name, details: .alarm(AlarmInfo(macAddress: mac, password: password)))
+    }
+
+    @Test func validDraftsHaveNoIssues() {
+        #expect(video().validate().isEmpty)
+        #expect(alarm().validate().isEmpty)
+        #expect(alarm(password: "123456").validate().isEmpty)
+    }
+
+    @Test func blankFieldsAreRequired() {
+        #expect(video(name: "  ", serial: "", username: " ", password: "").validate() == [
+            .name: .required, .serial: .required, .username: .required, .password: .required
+        ])
+        #expect(alarm(name: "", mac: "", password: "").validate() == [
+            .name: .required, .macAddress: .required, .password: .required
+        ])
+    }
+
+    @Test(arguments: ["123", "12345", "1234567", "12a4", "١٢٣٤"])
+    func alarmPasswordMustBe4Or6Digits(password: String) {
+        #expect(alarm(password: password).validate() == [.password: .invalidAlarmPassword])
+    }
+
+    @Test func alarmMACMustBeValid() {
+        #expect(alarm(mac: "A0B1C2").validate() == [.macAddress: .invalidMACAddress])
+    }
+
+    @Test func acceptsFormattedMACAndNormalizesItForTheAPI() {
+        let draft = alarm(name: "  Casa ", mac: "a0:b1:c2:d3:e4:f5")
+        #expect(draft.validate().isEmpty)
+        #expect(draft.normalized() == DeviceDraft(
+            name: "Casa", details: .alarm(AlarmInfo(macAddress: "A0B1C2D3E4F5", password: "1234"))
+        ))
+    }
+
+    @Test func keepsPasswordsExactlyAsTyped() {
+        let draft = video(password: " p@ss ").normalized()
+        guard case let .video(info) = draft.details else { Issue.record("expected video"); return }
+        #expect(info.password == " p@ss ")
+    }
+
+    @Test func draftFromDeviceKeepsKindAndData() {
+        let device = Device(id: "1", name: "Casa", details: .alarm(AlarmInfo(macAddress: "A0B1C2D3E4F5", password: "1234")))
+        let draft = DeviceDraft(device: device)
+        #expect(draft.kind == .alarm)
+        #expect(draft.name == "Casa")
+    }
+}
