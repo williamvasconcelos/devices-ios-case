@@ -9,9 +9,11 @@ import Presentation
 final class AppContainer {
     let repository: DeviceRepository
     let snackbar: SnackbarCenter
+    let network: NetworkMonitoring
 
-    init(repository: DeviceRepository, snackbar: SnackbarCenter = SnackbarCenter()) {
+    init(repository: DeviceRepository, network: NetworkMonitoring, snackbar: SnackbarCenter = SnackbarCenter()) {
         self.repository = repository
+        self.network = network
         self.snackbar = snackbar
     }
 
@@ -34,11 +36,11 @@ final class AppContainer {
             // swiftlint:disable:next force_try
             local = try! CoreDataDevicesStore(storeType: .inMemory)
         }
-        return AppContainer(repository: DefaultDeviceRepository(remote: remote, local: local))
+        return AppContainer(repository: DefaultDeviceRepository(remote: remote, local: local), network: NetworkMonitor())
     }
 
     func makeListViewModel() -> DeviceListViewModel {
-        DeviceListViewModel(repository: repository, snackbar: snackbar)
+        DeviceListViewModel(repository: repository, snackbar: snackbar, network: network)
     }
 
     func makeFormViewModel(_ mode: DeviceFormViewModel.Mode) -> DeviceFormViewModel {

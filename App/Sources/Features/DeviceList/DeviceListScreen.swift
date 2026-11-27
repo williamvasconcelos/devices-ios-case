@@ -98,6 +98,7 @@ struct DeviceListScreen: View {
         .background(Palette.background)
         .overlay { stateOverlay }
         .animation(.default, value: viewModel.content)
+        .animation(.default, value: viewModel.isOnline)
     }
 
     private var header: some View {
@@ -106,6 +107,9 @@ struct DeviceListScreen: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityIdentifier("device-count")
+            if !viewModel.isOnline {
+                offlineBanner
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Spacing.s) {
                     ForEach(DeviceFilter.allCases, id: \.self) { filter in
@@ -117,6 +121,21 @@ struct DeviceListScreen: View {
                 }
             }
         }
+    }
+
+    private var offlineBanner: some View {
+        Label {
+            Text(viewModel.offlineBannerText)
+        } icon: {
+            Image(systemName: "wifi.slash")
+        }
+        .font(.footnote)
+        .foregroundStyle(Palette.textPrimary)
+        .padding(Spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.surfaceStrong))
+        .transition(.opacity.combined(with: .move(edge: .top)))
+        .accessibilityIdentifier("offline-banner")
     }
 
     @ViewBuilder private var stateOverlay: some View {

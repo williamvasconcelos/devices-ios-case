@@ -23,6 +23,12 @@ struct DeviceRow: View {
                             .foregroundStyle(Palette.primary)
                             .accessibilityHidden(true)
                     }
+                    if device.isPendingSync {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.caption)
+                            .foregroundStyle(Palette.textSecondary)
+                            .accessibilityHidden(true)
+                    }
                 }
                 Text(device.subtitle)
                     .font(.footnote.monospacedDigit())
@@ -52,6 +58,7 @@ struct DeviceRow: View {
     private var accessibilityText: String {
         let kind = device.kind == .video ? "Câmera" : "Central de alarme"
         let favorite = device.isFavorite ? ", favorito" : ""
-        return "\(device.name), \(kind), \(device.subtitle)\(favorite)"
+        let pending = device.isPendingSync ? ", aguardando sincronização" : ""
+        return "\(device.name), \(kind), \(device.subtitle)\(favorite)\(pending)"
     }
 }

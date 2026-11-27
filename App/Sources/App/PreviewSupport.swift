@@ -9,7 +9,10 @@
             // swiftlint:disable:next force_try
             let local = try! CoreDataDevicesStore(storeType: .inMemory)
             let remote = SampleRemote(devices: devices, error: remoteError)
-            return AppContainer(repository: DefaultDeviceRepository(remote: remote, local: local))
+            return AppContainer(
+                repository: DefaultDeviceRepository(remote: remote, local: local),
+                network: FixedNetwork(isOnline: remoteError != .offline)
+            )
         }
 
         /// `-ui-testing` → sample data; add `-ui-testing-empty` or `-ui-testing-offline` for other states.
@@ -23,6 +26,15 @@
                 return .preview(devices: [], remoteError: .offline)
             }
             return .preview()
+        }
+    }
+
+    /// Connectivity that never changes, for previews and UI tests.
+    struct FixedNetwork: NetworkMonitoring {
+        let isOnline: Bool
+
+        func updates() -> AsyncStream<Bool> {
+            AsyncStream { $0.yield(isOnline) }
         }
     }
 
