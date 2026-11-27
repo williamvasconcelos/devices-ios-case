@@ -11,16 +11,26 @@ public struct Device: Identifiable, Hashable, Sendable {
     public var details: Details
     /// Local-only. Never sent to nor overwritten by the server.
     public var isFavorite: Bool
+    /// A change made offline is waiting to be sent to the server.
+    public var isPendingSync: Bool
 
-    public init(id: String, name: String, details: Details, isFavorite: Bool = false) {
+    public init(id: String, name: String, details: Details, isFavorite: Bool = false, isPendingSync: Bool = false) {
         self.id = id
         self.name = name
         self.details = details
         self.isFavorite = isFavorite
+        self.isPendingSync = isPendingSync
     }
 
     public var kind: DeviceKind {
         details.kind
+    }
+
+    /// Devices created offline get a temporary id until the server assigns the real one.
+    public static let localIDPrefix = "local-"
+
+    public var isLocalOnly: Bool {
+        id.hasPrefix(Self.localIDPrefix)
     }
 
     /// Kind-specific fields. Each API resource has a different shape.

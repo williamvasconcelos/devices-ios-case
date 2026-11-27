@@ -1,0 +1,53 @@
+@testable import Domain
+import Foundation
+import Testing
+
+struct PendingOperationTests {
+    private let draftA = DeviceDraft(name: "A", details: .video(VideoInfo(serial: "S", username: "u", password: "p")))
+    private let draftB = DeviceDraft(name: "B", details: .video(VideoInfo(serial: "S", username: "u", password: "p")))
+    private let date = Date(timeIntervalSince1970: 100)
+
+    private func operation(_ action: PendingOperation.Action, revision: Int = 0) -> PendingOperation {
+        PendingOperation(deviceID: "d1", action: action, createdAt: date, revision: revision)
+    }
+
+    @Test func firstChangeIsQueuedAsIs() {
+        let new = operation(.update(draftA))
+        #expect(PendingOperation.merge(nil, with: new) == new)
+    }
+
+    @Test func createThenEditIsOneCreateWithLatestData() {
+        let merged = PendingOperation.merge(operation(.create(draftA)), with: operation(.update(draftB)))
+        #expect(merged?.action == .create(draftB))
+        #expect(merged?.revision == 1)
+    }
+
+    @Test func createThenDeleteCancelsOut() {
+        #expect(PendingOperation.merge(operation(.create(draftA)), with: operation(.delete(.video))) == nil)
+    }
+
+    @Test func editThenEditKeepsTheLastOne() {
+        let merged = PendingOperation.merge(operation(.update(draftA)), with: operation(.update(draftB)))
+        #expect(merged?.action == .update(draftB))
+    }
+
+    @Test func editThenDeleteIsDelete() {
+        let merged = PendingOperation.merge(operation(.update(draftA)), with: operation(.delete(.video)))
+        #expect(merged?.action == .delete(.video))
+    }
+
+    @Test func mergeKeepsTheOriginalQueuePosition() {
+        let later = PendingOperation(deviceID: "d1", action: .update(draftB), createdAt: date.addingTimeInterval(60))
+        #expect(PendingOperation.merge(operation(.update(draftA)), with: later)?.createdAt == date)
+    }
+
+    @Test(arguments: [DeviceError.offline, .timeout, .server(statusCode: 503), .unauthorized])
+    func transientErrorsKeepTheOperation(error: DeviceError) {
+        #expect(error.isTransient)
+    }
+
+    @Test(arguments: [DeviceError.conflict, .invalidData(["x"]), .notFound])
+    func rejectionsDiscardTheOperation(error: DeviceError) {
+        #expect(!error.isTransient)
+    }
+}

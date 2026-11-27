@@ -8,11 +8,17 @@ public protocol DeviceRepository: Sendable {
     func devicesStream() -> AsyncStream<[Device]>
     /// Emits the device with this id whenever it changes, or `nil` once it no longer exists.
     func deviceStream(id: String) -> AsyncStream<Device?>
-    /// Fetches both device lists from the server and syncs the local database. Favorites are preserved.
-    func refresh() async throws
+    /// Sends queued offline changes, then fetches both device lists and syncs the local database.
+    /// Favorites are preserved. Returns what happened to the queued changes.
+    @discardableResult
+    func refresh() async throws -> SyncReport
+    /// Sends queued offline changes only. Never throws: problems are reported in the result.
+    func syncPendingChanges() async -> SyncReport
+    /// Offline, the device is saved locally with `isPendingSync == true` and sent later.
     func create(_ draft: DeviceDraft) async throws -> Device
     func update(id: String, with draft: DeviceDraft) async throws -> Device
-    func delete(_ device: Device) async throws
+    @discardableResult
+    func delete(_ device: Device) async throws -> WriteResult
     /// Local only: never calls the server.
     func setFavorite(_ isFavorite: Bool, deviceID: String) async throws
 }
