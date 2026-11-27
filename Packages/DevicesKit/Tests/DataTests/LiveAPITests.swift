@@ -21,7 +21,7 @@ struct LiveAPITests {
     }
 
     @Test func videoDeviceRoundTrip() async throws {
-        let serial = "TEST\(unique)"
+        let serial = "T\(unique)" // 13 chars: the server caps serials at 13
         let created = try await api.create(DeviceDraft(
             name: "Teste automatizado", details: .video(VideoInfo(serial: serial, username: "admin", password: "1234"))
         ))
@@ -66,6 +66,23 @@ struct LiveAPITests {
         } catch let DeviceError.invalidData(messages) {
             print("400 messages from the server:", messages)
             #expect(!messages.isEmpty)
+        }
+    }
+
+    /// Probes length limits the OpenAPI spec doesn't document.
+    @Test func reportsUndocumentedLimits() async throws {
+        let long = String(repeating: "x", count: 300)
+        for draft in [
+            DeviceDraft(name: long, details: .video(VideoInfo(serial: "S\(unique)", username: long, password: long))),
+            DeviceDraft(name: long, details: .alarm(AlarmInfo(macAddress: unique, password: "1234")))
+        ] {
+            do {
+                let created = try await api.create(draft)
+                print("accepted 300-char values for \(draft.kind)")
+                try await api.delete(id: created.id, kind: created.kind)
+            } catch let DeviceError.invalidData(messages) {
+                print("limits for \(draft.kind):", messages)
+            }
         }
     }
 }
