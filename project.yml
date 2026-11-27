@@ -68,6 +68,18 @@ targets:
             echo "warning: SwiftLint not installed (brew install swiftlint)"
           fi
 
+  DevicesUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Devices
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.williamvasconcelos.devices.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Devices
+
 schemes:
   Devices:
     build:
@@ -81,3 +93,4 @@ schemes:
         - package: DevicesKit/DomainTests
         - package: DevicesKit/DataTests
         - package: DevicesKit/PresentationTests
+        - DevicesUITests

@@ -1,5 +1,6 @@
 included:
   - App
+  - UITests
   - Packages/DevicesKit/Sources
   - Packages/DevicesKit/Tests
 excluded:
