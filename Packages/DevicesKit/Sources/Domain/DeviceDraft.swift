@@ -35,20 +35,12 @@ public struct DeviceDraft: Hashable, Sendable {
     public func validate() -> [DeviceField: ValidationIssue] {
         var issues: [DeviceField: ValidationIssue] = [:]
         let draft = normalized()
-        if draft.name.isEmpty {
-            issues[.name] = .required
-        }
+        issues[.name] = Self.check(draft.name, max: Limits.text)
         switch draft.details {
         case let .video(info):
-            if info.serial.isEmpty {
-                issues[.serial] = .required
-            }
-            if info.username.isEmpty {
-                issues[.username] = .required
-            }
-            if info.password.isEmpty {
-                issues[.password] = .required
-            }
+            issues[.serial] = Self.check(info.serial, max: Limits.serial)
+            issues[.username] = Self.check(info.username, max: Limits.text)
+            issues[.password] = Self.check(info.password, max: Limits.text)
         case let .alarm(info):
             if info.macAddress.isEmpty {
                 issues[.macAddress] = .required
@@ -62,6 +54,22 @@ public struct DeviceDraft: Hashable, Sendable {
             }
         }
         return issues
+    }
+
+    /// Length limits enforced by the server but missing from the OpenAPI spec (found with the live contract tests).
+    public enum Limits {
+        public static let text = 200
+        public static let serial = 13
+    }
+
+    private static func check(_ value: String, max: Int) -> ValidationIssue? {
+        if value.isEmpty {
+            return .required
+        }
+        if value.count > max {
+            return .tooLong(max: max)
+        }
+        return nil
     }
 
     /// API rule: 4 or 6 numeric digits.
@@ -78,6 +86,7 @@ public enum ValidationIssue: Hashable, Sendable {
     case required
     case invalidMACAddress
     case invalidAlarmPassword
+    case tooLong(max: Int)
 }
 
 extension String {

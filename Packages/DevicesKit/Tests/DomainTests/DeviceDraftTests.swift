@@ -55,4 +55,17 @@ struct DeviceDraftTests {
         #expect(draft.kind == .alarm)
         #expect(draft.name == "Casa")
     }
+
+    @Test func enforcesServerLengthLimits() {
+        let long = String(repeating: "x", count: 201)
+        #expect(video(name: long, serial: "12345678901234", username: long, password: long).validate() == [
+            .name: .tooLong(max: 200), .serial: .tooLong(max: 13), .username: .tooLong(max: 200), .password: .tooLong(max: 200)
+        ])
+        #expect(alarm(name: long).validate() == [.name: .tooLong(max: 200)])
+    }
+
+    @Test func acceptsValuesAtTheLimits() {
+        let max = String(repeating: "x", count: 200)
+        #expect(video(name: max, serial: "1234567890123", username: max, password: max).validate().isEmpty)
+    }
 }
