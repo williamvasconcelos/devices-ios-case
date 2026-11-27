@@ -2,7 +2,6 @@
 
 App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e remover dispositivos de vídeo e alarme, com favoritos locais e banco local como fonte única de verdade.
 
-> 🚧 Em desenvolvimento. Este README é atualizado a cada fase; as seções marcadas com _(em breve)_ serão preenchidas.
 
 ## Requisitos
 
@@ -36,13 +35,26 @@ Fluxo: `Secrets.xcconfig` → incluído por `Config/Base.xcconfig` → expandido
 ### Testes
 
 ```bash
-# Regras de negócio (Domain + Data) no macOS, sem simulador — rápido
+# Domain, Data e Presentation no macOS, sem simulador (~0,5 s)
 cd Packages/DevicesKit && swift test
 
-# Tudo, no simulador
+# Tudo, incluindo os testes de UI, no simulador
 xcodebuild test -project Devices.xcodeproj -scheme Devices \
   -destination 'platform=iOS Simulator,name=iPhone 16'
+
+# Opcional: testes de contrato contra a API real (criam e apagam registros de teste)
+cd Packages/DevicesKit && LIVE_API_TOKEN=<token> swift test --filter LiveAPITests
 ```
+
+| Camada | O que é testado | Como |
+|---|---|---|
+| Domain | Validação (incluindo os limites descobertos na API), MAC, filtros, regras de mescla da fila offline | Testes puros |
+| Data | Mapeamento da API e dos erros (com as respostas reais), Core Data (favoritos sobrevivem ao sync, fila offline, troca de id temporário) e repositório | HTTP simulado + Core Data real em `/dev/null` |
+| Presentation | Estados das telas, mensagens, validação por campo, reconexão | Repositório e rede falsos |
+| UI | Listar, validar, criar, favoritar, remover com confirmação e criar offline | XCUITest com um "servidor" em memória (`-ui-testing`) |
+| Contrato | CRUD completo, 409, 404, formato do 400 e limites de tamanho | API real, opcional (`LIVE_API_TOKEN`) |
+
+Para abrir o app com dados de exemplo, sem rede, adicione `-ui-testing` aos argumentos de execução do esquema. Variações: `-ui-testing-empty` e `-ui-testing-offline`.
 
 ### Qualidade de código
 
@@ -114,6 +126,32 @@ O favorito só é apagado junto com o dispositivo: na remoção feita pelo usuá
 
 > Alternativa descartada: uma coluna `isFavorite` dentro de `DeviceRecord`. Funcionaria, mas toda escrita vinda do servidor teria que lembrar de preservar o campo. Com entidades separadas, a garantia vem da estrutura, não de cuidado em cada escrita.
 
+### Fila de operações offline
+
+Criar, editar e remover funcionam **sem conexão**:
+
+1. A mudança é aplicada **no banco local na hora**, e o card ganha um ícone de "aguardando sincronização". Junto, ela entra numa fila persistida no Core Data (`PendingOperationRecord`).
+2. Um dispositivo criado offline recebe um **id temporário** (`local-<UUID>`). Quando o servidor confirma a criação, o id é trocado pelo id real numa única gravação, e o favorito acompanha a troca.
+3. Há **no máximo uma operação por dispositivo**, mesclada pelas regras do Domain (`PendingOperation.merge`):
+
+   | Na fila | Nova ação | Resultado |
+   |---|---|---|
+   | criar | editar | criar, com os dados mais recentes |
+   | criar | remover | nada: o servidor nunca fica sabendo |
+   | editar | editar | editar, com os dados mais recentes |
+   | editar | remover | remover |
+
+4. Quando a conexão volta (`NWPathMonitor`), no *pull to refresh* e ao voltar para o app, a fila é enviada **em ordem**, **antes** de buscar a lista do servidor. Assim, dados do servidor nunca sobrescrevem mudanças ainda não enviadas. O sync também nunca toca em dispositivos com operação pendente.
+5. **Erros transitórios** (sem conexão, timeout, 5xx, token) mantêm a fila. **Recusas** (409 duplicado, 400, 404) descartam aquela operação, desfazem o efeito local e avisam o usuário pelo nome do dispositivo.
+6. Enquanto houver algo na fila, novas escritas também entram nela, mesmo online, para preservar a ordem.
+
+Casos de corrida tratados (cada operação tem uma `revision`):
+- o usuário edita o dispositivo enquanto a criação dele está a caminho do servidor: a edição vira um update no id real;
+- o usuário remove o dispositivo nesse intervalo: entra na fila um delete do id real, para não deixar um registro órfão no servidor;
+- dois syncs simultâneos (reconexão e *pull to refresh* ao mesmo tempo) são unificados por um `actor`, e nada é enviado duas vezes.
+
+Só a perda de conexão (`.offline`) leva uma escrita para a fila. Um **timeout** mostra erro e **não** enfileira, porque o servidor pode ter recebido a requisição, e repeti-la poderia duplicar o registro.
+
 ### Concorrência com Core Data
 
 Objetos do Core Data nunca saem do contexto em que foram criados. As escritas passam por um único contexto em background, e por isso ficam serializadas. As leituras usam contextos curtos, e só valores `Device` (`Sendable`) atravessam threads. O modelo do Core Data é criado em código, não com `.xcdatamodeld`, para que `swift test` funcione na linha de comando e o esquema apareça no diff.
@@ -129,7 +167,8 @@ Objetos do Core Data nunca saem do contexto em que foram criados. As escritas pa
 | Exceção de ATS só para o host da API | A API do case é HTTP puro | Tráfego sem TLS; em produção seria HTTPS |
 | Core Data (não Realm/GRDB) | Nativo, sem dependências e listado no case | API mais verbosa; exige disciplina de contexto com Swift 6 |
 | Filtro e busca em memória (não `NSPredicate`) | Regra pura no Domain, testável sem banco; volume pequeno de dados | Com milhares de dispositivos, migraria para predicates/paginação |
-| Escritas exigem conexão (por enquanto) | Mantém o servidor como dono dos ids e das regras de unicidade (409) | Sem fila offline ainda: planejada como diferencial |
+| Fila offline com mescla por dispositivo | O usuário não perde o que fez sem conexão, e o servidor recebe só o estado final | Mais estados para testar; a duplicidade (409) só aparece quando a conexão volta |
+| Modelo Core Data em código, sem versões | `swift test` roda sem Xcode e o esquema fica legível no diff | Sem migração: se o esquema mudar, o banco local é recriado (os dispositivos voltam no sync, mas favoritos e fila antigos se perdem) |
 | Cores do guia em fundos e ícones, tons mais escuros em textos | O verde `#00B26B` (2,8:1) e o cinza `#9DB3BD` (2,2:1) não atingem o contraste mínimo de 4,5:1 para texto | Textos verdes e cinzas ficam um pouco mais escuros que no protótipo (`#007A4A`, `#5F7379`) |
 | Tema escuro derivado | O guia não define tema escuro | As cores escuras são uma proposta minha |
 | SF Pro e SF Symbols no lugar de Open Sans e dos ícones do guia | Dynamic Type, acessibilidade e aparência nativa | Diferença visual pequena em relação ao protótipo |
@@ -138,4 +177,15 @@ Notas da análise da API e do protótipo: [docs/discovery.md](docs/discovery.md)
 
 ## Pendências e melhorias
 
-_(em breve)_
+**Pendente / limitações conhecidas**
+- O CI no GitHub Actions está configurado, mas a primeira execução no repositório privado falhou antes de iniciar (`startup_failure`), provavelmente por cobrança de minutos de macOS. Num repositório público ele roda de graça.
+- A senha dos dispositivos é guardada em texto no Core Data, como a API devolve. Num produto real ela iria para o Keychain ou nem seria armazenada.
+- Se a tela de Informações de um dispositivo criado offline estiver aberta no momento em que ele é sincronizado, ela fecha, porque o id muda.
+- Textos fixos em pt-BR, sem String Catalog.
+
+**O que eu faria com mais tempo**
+- Versionar o modelo do Core Data (`.xcdatamodeld` com migrações leves) antes da primeira versão publicada.
+- Mover a sincronização para `BGAppRefreshTask`, para enviar a fila mesmo com o app em segundo plano.
+- Testes de snapshot das telas, em claro e escuro, com o maior tamanho de fonte.
+- Telemetria de erros de sync, para descobrir recusas que hoje só o usuário vê.
+- Paginação e busca no servidor, caso a lista cresça muito.
