@@ -1,0 +1,11 @@
+// Shared build settings for the app target.
+// The API token lives in Secrets.xcconfig (git-ignored). See README → "Configuração do token".
+
+// `$()` stops xcconfig from reading `//` as a comment.
+API_BASE_URL = http:/$()/squadapps.ddns-intelbras.com.br:37025
+
+// Fallback so the project builds without secrets (CI, first clone).
+// The app shows a "token não configurado" error state when this is empty.
+API_TOKEN =
+
+#include? "Secrets.xcconfig"
