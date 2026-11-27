@@ -1,0 +1,41 @@
+included:
+  - App
+  - Packages/DevicesKit/Sources
+  - Packages/DevicesKit/Tests
+excluded:
+  - Packages/DevicesKit/.build
+  - DerivedData
+
+opt_in_rules:
+  - closure_spacing
+  - contains_over_first_not_nil
+  - empty_count
+  - explicit_init
+  - fatal_error_message
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - last_where
+  - modifier_order
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - vertical_whitespace_closing_braces
+  - yoda_condition
+
+disabled_rules:
+  - trailing_comma # SwiftFormat owns commas
+
+line_length:
+  warning: 130
+  error: 160
+  ignores_comments: true
+identifier_name:
+  excluded: [id, db, ok, to]
+type_body_length:
+  warning: 300
+file_length:
+  warning: 500
+
+analyzer_rules:
+  - unused_import
