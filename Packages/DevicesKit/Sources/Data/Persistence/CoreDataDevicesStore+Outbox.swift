@@ -72,7 +72,13 @@ public extension CoreDataDevicesStore {
                 Self.apply(created, to: deviceRecord)
             } else {
                 // Keep the newer local data, under the real id, and turn the queued create into an update.
-                deviceRecord.setValue(created.id, forKey: DeviceStoreModel.Device.id)
+                if localRecord == nil, case let .create(draft) = pending.action {
+                    // The local row is missing (e.g. the app died between queueing and saving it): rebuild it
+                    // from the queued data so required fields are filled.
+                    Self.apply(Device(id: created.id, name: draft.name, details: draft.details), to: deviceRecord)
+                } else {
+                    deviceRecord.setValue(created.id, forKey: DeviceStoreModel.Device.id)
+                }
                 if case let .create(draft) = pending.action {
                     var update = pending
                     update.deviceID = created.id

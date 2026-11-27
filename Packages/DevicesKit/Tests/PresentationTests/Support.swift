@@ -65,12 +65,18 @@ final class FakeRepository: DeviceRepository, @unchecked Sendable {
         if let refreshError {
             throw refreshError
         }
-        return syncReport
+        return SyncReport() // the queue was already sent by syncPendingChanges()
     }
 
     func syncPendingChanges() async -> SyncReport {
         record("sync")
         return syncReport
+    }
+
+    var pendingCount = 0
+
+    func pendingChangesCount() async -> Int {
+        pendingCount
     }
 
     func create(_ draft: DeviceDraft) async throws -> Device {

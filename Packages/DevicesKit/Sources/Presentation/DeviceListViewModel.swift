@@ -36,10 +36,10 @@ public final class DeviceListViewModel: ObservableObject {
         self.network = network
     }
 
-    /// Devices with an offline change waiting to be sent (shown in the banner).
-    public var pendingCount: Int {
-        allDevices.filter(\.isPendingSync).count
-    }
+    /// Queued offline changes (deletes included, which have no row on screen). Shown in the banner.
+    @Published public private(set) var pendingCount = 0
+    /// A refresh asked for while another was running (e.g. the connection came back mid-refresh) runs right after it.
+    private var rerunRequested = false
 
     public var offlineBannerText: String {
         switch pendingCount {
@@ -86,6 +86,7 @@ public final class DeviceListViewModel: ObservableObject {
         defer { firstRefresh?.cancel() }
         for await devices in repository.devicesStream() {
             allDevices = devices
+            pendingCount = await repository.pendingChangesCount()
             if !hasLoadedLocal {
                 hasLoadedLocal = true
                 firstRefresh = Task { await self.refresh() }
@@ -105,21 +106,36 @@ public final class DeviceListViewModel: ObservableObject {
     }
 
     public func refresh() async {
-        guard !isRefreshing else { return }
+        guard !isRefreshing else {
+            rerunRequested = true
+            return
+        }
         isRefreshing = true
         defer {
             isRefreshing = false
             hasFinishedFirstRefresh = true
         }
+        repeat {
+            rerunRequested = false
+            await performRefresh()
+        } while rerunRequested
+    }
+
+    /// Sends the outbox first and keeps its report, so changes the server refused are announced even if the
+    /// list fetch that follows fails.
+    private func performRefresh() async {
+        let sent = await repository.syncPendingChanges()
         do {
-            let report = try await repository.refresh()
+            let more = try await repository.refresh()
             refreshError = nil
-            announce(report)
+            announce(SyncReport(syncedCount: sent.syncedCount + more.syncedCount, rejected: sent.rejected + more.rejected))
         } catch {
             let error = deviceError(error)
             refreshError = error
-            // With local data on screen, a snackbar is enough; with nothing, the error state takes over.
-            if !allDevices.isEmpty {
+            if !sent.rejected.isEmpty {
+                announce(sent) // a refused change outranks the connection error
+            } else if !allDevices.isEmpty {
+                // With local data on screen, a snackbar is enough; with nothing, the error state takes over.
                 snackbar.error(error == .offline ? "Sem conexão. Mostrando os últimos dados sincronizados." : error.message)
             }
         }

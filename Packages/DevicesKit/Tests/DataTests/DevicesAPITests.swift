@@ -83,7 +83,7 @@ struct DevicesAPITests {
     @Test(arguments: [
         (URLError.Code.notConnectedToInternet, DeviceError.offline),
         (.cannotConnectToHost, .offline),
-        (.networkConnectionLost, .offline),
+        (.networkConnectionLost, .timeout),
         (.timedOut, .timeout),
         (.badServerResponse, .unknown)
     ])

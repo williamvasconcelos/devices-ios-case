@@ -14,6 +14,8 @@ public protocol DeviceRepository: Sendable {
     func refresh() async throws -> SyncReport
     /// Sends queued offline changes only. Never throws: problems are reported in the result.
     func syncPendingChanges() async -> SyncReport
+    /// How many offline changes are waiting to be sent (deletes included).
+    func pendingChangesCount() async -> Int
     /// Offline, the device is saved locally with `isPendingSync == true` and sent later.
     func create(_ draft: DeviceDraft) async throws -> Device
     func update(id: String, with draft: DeviceDraft) async throws -> Device

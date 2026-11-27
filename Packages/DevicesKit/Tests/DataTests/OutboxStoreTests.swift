@@ -80,6 +80,18 @@ struct OutboxStoreTests {
         #expect(try await store.device(id: "server-1")?.name == "Renomeada")
     }
 
+    @Test func editedCreateWhoseLocalRowIsMissingIsRebuiltFromTheQueue() async throws {
+        // App killed between queueing and saving the row, then the user's edit was merged (revision 1).
+        try await store.enqueue(PendingOperation(deviceID: local.id, action: .create(Fixture.videoDraft)))
+        try await store.enqueue(PendingOperation(deviceID: local.id, action: .update(Fixture.videoDraft)))
+
+        try await store.completeCreate(localID: local.id, created: Fixture.camera, revision: 0)
+
+        let device = try #require(try await store.device(id: Fixture.camera.id))
+        #expect(device.name == Fixture.videoDraft.name)
+        #expect(device.isPendingSync)
+    }
+
     @Test func deleteDuringCreateQueuesDeleteOfTheRealId() async throws {
         try await store.upsert(local)
         try await store.enqueue(PendingOperation(deviceID: local.id, action: .create(Fixture.videoDraft)))

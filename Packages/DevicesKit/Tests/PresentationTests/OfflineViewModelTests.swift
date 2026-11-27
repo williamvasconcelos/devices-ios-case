@@ -13,12 +13,12 @@ struct OfflineViewModelTests {
         let task = Task { await viewModel.start() }
         defer { task.cancel() }
         try await waitUntil { !viewModel.isOnline }
-        try await waitUntil { repository.calls.count == 1 } // first refresh on launch
+        try await waitUntil { repository.calls == ["sync", "refresh"] } // first refresh on launch
 
         repository.syncReport = SyncReport(syncedCount: 2)
         network.set(online: true)
 
-        try await waitUntil { viewModel.isOnline && repository.calls.count == 2 }
+        try await waitUntil { viewModel.isOnline && repository.calls.count == 4 }
         try await waitUntil { snackbar.current?.text == "2 alterações feitas offline foram sincronizadas" }
     }
 
@@ -32,9 +32,9 @@ struct OfflineViewModelTests {
     }
 
     @Test func pendingCountComesFromTheDatabase() async throws {
-        var pending = Fixture.camera
-        pending.isPendingSync = true
-        let viewModel = DeviceListViewModel(repository: FakeRepository(devices: [pending, Fixture.alarm]), snackbar: snackbar)
+        let repository = FakeRepository(devices: [Fixture.camera])
+        repository.pendingCount = 1 // e.g. a queued delete: no row on screen, still counted
+        let viewModel = DeviceListViewModel(repository: repository, snackbar: snackbar)
         let task = Task { await viewModel.start() }
         defer { task.cancel() }
         try await waitUntil { viewModel.pendingCount == 1 }
@@ -51,6 +51,23 @@ struct OfflineViewModelTests {
             viewModel
                 .content == .error("Conecte-se para carregar seus dispositivos, ou adicione um agora: ele será enviado depois.")
         }
+    }
+
+    @Test func refusedChangesAreAnnouncedEvenWhenTheFetchFails() async {
+        let repository = FakeRepository(devices: [Fixture.camera])
+        repository.syncReport = SyncReport(rejected: ["Garagem"])
+        repository.refreshError = .timeout
+        await DeviceListViewModel(repository: repository, snackbar: snackbar).refresh()
+        #expect(snackbar.current?.text == "O servidor recusou alterações feitas offline: Garagem. Elas foram descartadas.")
+    }
+
+    @Test func refreshAskedDuringAnotherRefreshRunsAfterIt() async {
+        let repository = FakeRepository()
+        let viewModel = DeviceListViewModel(repository: repository, snackbar: snackbar)
+        async let first: Void = viewModel.refresh()
+        async let second: Void = viewModel.refresh() // e.g. reconnect while pulling to refresh
+        _ = await (first, second)
+        #expect(repository.calls == ["sync", "refresh", "sync", "refresh"])
     }
 
     @Test func queuedDeleteSaysItWillBeSentLater() async {

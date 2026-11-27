@@ -150,7 +150,7 @@ Casos de corrida tratados (cada operação tem uma `revision`):
 - o usuário remove o dispositivo nesse intervalo: entra na fila um delete do id real, para não deixar um registro órfão no servidor;
 - dois syncs simultâneos (reconexão e *pull to refresh* ao mesmo tempo) são unificados por um `actor`, e nada é enviado duas vezes.
 
-Só a perda de conexão (`.offline`) leva uma escrita para a fila. Um **timeout** mostra erro e **não** enfileira, porque o servidor pode ter recebido a requisição, e repeti-la poderia duplicar o registro.
+Só a falta de conexão **antes** do envio (`.offline`) leva uma escrita para a fila. Um **timeout** ou uma conexão perdida **no meio** da requisição mostram erro e **não** enfileiram, porque o servidor pode ter recebido a requisição, e repeti-la poderia duplicar o registro.
 
 ### Concorrência com Core Data
 
@@ -178,7 +178,8 @@ Notas da análise da API e do protótipo: [docs/discovery.md](docs/discovery.md)
 ## Pendências e melhorias
 
 **Pendente / limitações conhecidas**
-- O CI no GitHub Actions está configurado, mas a primeira execução no repositório privado falhou antes de iniciar (`startup_failure`), provavelmente por cobrança de minutos de macOS. Num repositório público ele roda de graça.
+- O CI no GitHub Actions está configurado (lint, testes do pacote, build e testes no simulador), mas ainda não rodou com sucesso: no repositório privado a execução falhou antes de iniciar (`startup_failure`), provavelmente por cobrança dos minutos de macOS. Lint e todos os testes passam localmente.
+- Se a fila offline já tem alguma operação (por exemplo, depois de um erro 5xx), novas escritas feitas com conexão também entram na fila e só são enviadas no próximo *pull to refresh*, na volta do app para o primeiro plano ou na próxima reconexão. Enviá-las sozinhas em segundo plano exigiria um canal para avisar a tela sobre recusas, e preferi não descartar mudanças sem avisar o usuário.
 - A senha dos dispositivos é guardada em texto no Core Data, como a API devolve. Num produto real ela iria para o Keychain ou nem seria armazenada.
 - Se a tela de Informações de um dispositivo criado offline estiver aberta no momento em que ele é sincronizado, ela fecha, porque o id muda.
 - Textos fixos em pt-BR, sem String Catalog.

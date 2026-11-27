@@ -31,7 +31,8 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
         container.persistentStoreDescriptions = [description]
 
         var loadError = Self.load(container)
-        if loadError != nil, storeType == .persistent, let url = description.url {
+        if let error = loadError as NSError?, Self.isIncompatibleSchema(error), storeType == .persistent,
+           let url = description.url {
             // The schema is built in code without versions, so an older store can't be migrated. The server is the
             // source of truth for devices, so the store is rebuilt and refilled on the next sync. Favorites and
             // unsent offline changes from the old schema are lost — acceptable before the first release
@@ -45,6 +46,15 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
 
         writeContext = container.newBackgroundContext()
         writeContext.mergePolicy = NSMergePolicy(merge: .mergeByPropertyObjectTrumpMergePolicyType)
+    }
+
+    /// Only a schema mismatch justifies rebuilding the store. Other errors (disk full, file protection while the
+    /// device is locked) are thrown, so user data is never wiped by a transient problem.
+    private static func isIncompatibleSchema(_ error: NSError) -> Bool {
+        error.domain == NSCocoaErrorDomain && [
+            NSPersistentStoreIncompatibleVersionHashError, NSPersistentStoreIncompatibleSchemaError,
+            NSMigrationError, NSMigrationMissingSourceModelError, NSMigrationMissingMappingModelError
+        ].contains(error.code)
     }
 
     private static func load(_ container: NSPersistentContainer) -> Error? {

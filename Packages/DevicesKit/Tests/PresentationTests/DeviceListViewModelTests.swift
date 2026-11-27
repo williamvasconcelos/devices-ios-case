@@ -19,7 +19,7 @@ struct DeviceListViewModelTests {
         let task = Task { await viewModel.start() }
         defer { task.cancel() }
         try await waitUntil { viewModel.content == .devices([Fixture.camera, Fixture.alarm]) }
-        try await waitUntil { repository.calls == ["refresh"] }
+        try await waitUntil { repository.calls == ["sync", "refresh"] }
         #expect(viewModel.subtitle == "2 dispositivos")
     }
 

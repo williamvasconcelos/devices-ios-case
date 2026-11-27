@@ -18,7 +18,9 @@ enum DeviceErrorMapper {
     static func map(_ error: URLError) -> DeviceError {
         switch error.code {
         case .timedOut: .timeout
-        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
+        // Lost mid-request: the server may have received it, so it's "outcome unknown" (like a timeout), never queued.
+        case .networkConnectionLost: .timeout
+        case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost,
              .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed:
             .offline
         case .userAuthenticationRequired: .unauthorized

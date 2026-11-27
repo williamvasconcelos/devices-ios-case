@@ -61,7 +61,11 @@ public final class DefaultDeviceRepository: DeviceRepository {
         for (kind, fetched) in await [(DeviceKind.video, video), (.alarm, alarm)] {
             switch fetched {
             case let .success(devices):
-                try await storage { try await self.local.replaceDevices(ofKind: kind, with: devices) }
+                do {
+                    try await local.replaceDevices(ofKind: kind, with: devices)
+                } catch {
+                    firstError = firstError ?? .storage // keep going: the other kind can still be saved
+                }
             case let .failure(error):
                 firstError = firstError ?? error
             }
@@ -70,6 +74,10 @@ public final class DefaultDeviceRepository: DeviceRepository {
             throw firstError
         }
         return outcome.report
+    }
+
+    public func pendingChangesCount() async -> Int {
+        await (try? local.pendingOperations().count) ?? 0
     }
 
     public func syncPendingChanges() async -> SyncReport {
