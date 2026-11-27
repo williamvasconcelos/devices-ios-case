@@ -1,7 +1,21 @@
 # Dispositivos — case técnico iOS
 
-App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e remover dispositivos de vídeo e alarme, com favoritos locais e banco local como fonte única de verdade.
+App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e remover dispositivos de vídeo e alarme, com favoritos locais e banco local como fonte única de verdade. Funciona offline: as alterações entram numa fila e são enviadas quando a conexão volta.
 
+| Lista | Ações | Validação | Informações |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-lista.png" width="180"> | <img src="docs/screenshots/02-acoes.png" width="180"> | <img src="docs/screenshots/03-validacao.png" width="180"> | <img src="docs/screenshots/04-informacoes.png" width="180"> |
+
+| Editar | Tema escuro | Sem conexão |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/05-editar.png" width="180"> | <img src="docs/screenshots/06-escuro.png" width="180"> | <img src="docs/screenshots/07-offline.png" width="180"> |
+
+**Destaques**
+- Banco local (Core Data) como fonte única de verdade, observado por `AsyncStream`. Os favoritos ficam numa entidade separada que a sincronização nunca toca.
+- Fila offline para criar, editar e remover, com mescla por dispositivo, troca de id temporário e tratamento das corridas.
+- MVVM em 4 módulos Swift Package (Domain, Data, Presentation, DesignSystem) com Swift 6 e concorrência estrita.
+- 121 testes de unidade e integração (rodam em cerca de 0,5 s com `swift test`), 6 testes de UI e testes de contrato opcionais contra a API real, que revelaram limites que a documentação da API não traz.
+- Acessibilidade: contraste AA, Dynamic Type, VoiceOver e áreas de toque de 44 pt.
 
 ## Requisitos
 
