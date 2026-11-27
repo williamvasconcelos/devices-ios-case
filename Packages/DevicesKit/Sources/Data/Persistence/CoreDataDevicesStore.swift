@@ -30,14 +30,28 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
         description.shouldAddStoreAsynchronously = false
         container.persistentStoreDescriptions = [description]
 
-        var loadError: Error?
-        container.loadPersistentStores { _, error in loadError = error }
+        var loadError = Self.load(container)
+        if loadError != nil, storeType == .persistent, let url = description.url {
+            // The schema is built in code without versions, so an older store can't be migrated. The server is the
+            // source of truth for devices, so the store is rebuilt and refilled on the next sync. Favorites and
+            // unsent offline changes from the old schema are lost — acceptable before the first release
+            // (see README → Pendências).
+            try container.persistentStoreCoordinator.destroyPersistentStore(at: url, type: .sqlite)
+            loadError = Self.load(container)
+        }
         if let loadError {
             throw loadError
         }
 
         writeContext = container.newBackgroundContext()
         writeContext.mergePolicy = NSMergePolicy(merge: .mergeByPropertyObjectTrumpMergePolicyType)
+    }
+
+    private static func load(_ container: NSPersistentContainer) -> Error? {
+        guard container.persistentStoreCoordinator.persistentStores.isEmpty else { return nil }
+        var loadError: Error?
+        container.loadPersistentStores { _, error in loadError = error }
+        return loadError
     }
 
     // MARK: Reads
@@ -77,8 +91,8 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
 
     public func device(id: String) async throws -> Device? {
         try await container.performBackgroundTask { context in
-            let favorites = try Self.favoriteIDs(in: context)
-            return try Self.deviceRecord(id: id, in: context).flatMap { Self.makeDevice(from: $0, favorites: favorites) }
+            let flags = try Self.flags(in: context)
+            return try Self.deviceRecord(id: id, in: context).flatMap { Self.makeDevice(from: $0, flags: flags) }
         }
     }
 
@@ -93,8 +107,8 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
                 ),
                 NSSortDescriptor(key: DeviceStoreModel.Device.id, ascending: true)
             ]
-            let favorites = try Self.favoriteIDs(in: context)
-            return try context.fetch(request).compactMap { Self.makeDevice(from: $0, favorites: favorites) }
+            let flags = try Self.flags(in: context)
+            return try context.fetch(request).compactMap { Self.makeDevice(from: $0, flags: flags) }
         }
     }
 
@@ -108,12 +122,14 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
                 context.fetch(request).map { ($0.value(forKey: DeviceStoreModel.Device.id) as? String ?? "", $0) },
                 uniquingKeysWith: { first, _ in first }
             )
-            for device in remote where device.kind == kind {
+            // Devices with a queued offline change keep their local state until that change is sent.
+            let pending = try Self.pendingDeviceIDs(in: context)
+            for device in remote where device.kind == kind && !pending.contains(device.id) {
                 let record = existing.removeValue(forKey: device.id) ?? Self.insertDeviceRecord(in: context)
                 Self.apply(device, to: record)
             }
             // Gone from the server: drop the row and its favorite mark.
-            for (id, record) in existing {
+            for (id, record) in existing where !pending.contains(id) {
                 context.delete(record)
                 try Self.deleteFavorite(deviceID: id, in: context)
             }
@@ -150,7 +166,11 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
 
     // MARK: - Helpers (run inside a context's queue)
 
-    private func write(_ block: @escaping @Sendable (NSManagedObjectContext) throws -> Void) async throws {
+    func read<T: Sendable>(_ block: @escaping @Sendable (NSManagedObjectContext) throws -> T) async throws -> T {
+        try await container.performBackgroundTask(block)
+    }
+
+    func write(_ block: @escaping @Sendable (NSManagedObjectContext) throws -> Void) async throws {
         let context = writeContext
         try await context.perform {
             defer { context.reset() }
@@ -161,18 +181,18 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
         }
     }
 
-    private static func insertDeviceRecord(in context: NSManagedObjectContext) -> NSManagedObject {
+    static func insertDeviceRecord(in context: NSManagedObjectContext) -> NSManagedObject {
         NSEntityDescription.insertNewObject(forEntityName: DeviceStoreModel.Device.entity, into: context)
     }
 
-    private static func deviceRecord(id: String, in context: NSManagedObjectContext) throws -> NSManagedObject? {
+    static func deviceRecord(id: String, in context: NSManagedObjectContext) throws -> NSManagedObject? {
         let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Device.entity)
         request.predicate = NSPredicate(format: "%K == %@", DeviceStoreModel.Device.id, id)
         request.fetchLimit = 1
         return try context.fetch(request).first
     }
 
-    private static func favoriteRecord(deviceID: String, in context: NSManagedObjectContext) throws -> NSManagedObject? {
+    static func favoriteRecord(deviceID: String, in context: NSManagedObjectContext) throws -> NSManagedObject? {
         let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Favorite.entity)
         request.predicate = NSPredicate(format: "%K == %@", DeviceStoreModel.Favorite.deviceID, deviceID)
         request.fetchLimit = 1
@@ -185,13 +205,26 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
         }
     }
 
+    static func insert(_ entity: String, in context: NSManagedObjectContext) -> NSManagedObject {
+        NSEntityDescription.insertNewObject(forEntityName: entity, into: context)
+    }
+
+    private struct Flags {
+        let favorites: Set<String>
+        let pending: Set<String>
+    }
+
+    private static func flags(in context: NSManagedObjectContext) throws -> Flags {
+        try Flags(favorites: favoriteIDs(in: context), pending: pendingDeviceIDs(in: context))
+    }
+
     private static func favoriteIDs(in context: NSManagedObjectContext) throws -> Set<String> {
         let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Favorite.entity)
         return try Set(context.fetch(request).compactMap { $0.value(forKey: DeviceStoreModel.Favorite.deviceID) as? String })
     }
 
     /// Writes server fields only. The favorite flag lives in `FavoriteRecord`, so it can't be clobbered here.
-    private static func apply(_ device: Device, to record: NSManagedObject) {
+    static func apply(_ device: Device, to record: NSManagedObject) {
         typealias Key = DeviceStoreModel.Device
         record.setValue(device.id, forKey: Key.id)
         record.setValue(device.kind.rawValue, forKey: Key.kind)
@@ -210,7 +243,7 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
         }
     }
 
-    private static func makeDevice(from record: NSManagedObject, favorites: Set<String>) -> Device? {
+    private static func makeDevice(from record: NSManagedObject, flags: Flags) -> Device? {
         typealias Key = DeviceStoreModel.Device
         func string(_ key: String) -> String {
             record.value(forKey: key) as? String ?? ""
@@ -221,7 +254,10 @@ public final class CoreDataDevicesStore: DevicesLocalDataSource, @unchecked Send
         case .video: .video(VideoInfo(serial: string(Key.serial), username: string(Key.username), password: string(Key.password)))
         case .alarm: .alarm(AlarmInfo(macAddress: string(Key.macAddress), password: string(Key.password)))
         }
-        return Device(id: id, name: string(Key.name), details: details, isFavorite: favorites.contains(id))
+        return Device(
+            id: id, name: string(Key.name), details: details,
+            isFavorite: flags.favorites.contains(id), isPendingSync: flags.pending.contains(id)
+        )
     }
 }
 

@@ -12,4 +12,17 @@ public protocol DevicesLocalDataSource: Sendable {
     /// Deletes the device and its favorite mark.
     func deleteDevice(id: String) async throws
     func setFavorite(_ isFavorite: Bool, deviceID: String) async throws
+
+    // MARK: Outbox (offline changes)
+
+    /// Queues a change, merging it with the one already queued for the same device.
+    func enqueue(_ operation: PendingOperation) async throws
+    /// Queued changes, oldest first.
+    func pendingOperations() async throws -> [PendingOperation]
+    /// Removes a sent change and stores the server's version of the device, unless the change was modified
+    /// meanwhile (different revision).
+    func completeOperation(deviceID: String, revision: Int, serverDevice: Device?) async throws
+    func discardOperation(deviceID: String) async throws
+    /// Replaces a local-only device (temporary id) with the one the server created.
+    func completeCreate(localID: String, created: Device, revision: Int) async throws
 }
