@@ -15,8 +15,8 @@ App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e rem
 **Destaques**
 - Banco local (Core Data) como fonte única de verdade, observado por `AsyncStream`. Os favoritos ficam numa entidade separada que a sincronização nunca toca.
 - Fila offline para criar, editar e remover, com mescla por dispositivo, troca de id temporário e tratamento das corridas.
-- MVVM em 4 módulos Swift Package (Domain, Data, Presentation, DesignSystem) com Swift 6 e concorrência estrita.
-- 121 testes de unidade e integração (rodam em cerca de 0,5 s com `swift test`), 6 testes de UI e testes de contrato opcionais contra a API real, que revelaram limites que a documentação da API não traz.
+- MVVM organizado por feature (`View` + `ViewModel` lado a lado), injeção de dependência com `@Injected` e Swift 6 com concorrência estrita.
+- 156 casos de teste de unidade e integração, determinísticos (mocks por protocolo, sem `sleep` nem espera), 6 testes de UI e testes de contrato opcionais contra a API real, que revelaram limites que a documentação da API não traz.
 - Acessibilidade: contraste AA, Dynamic Type, VoiceOver e áreas de toque de 44 pt.
 
 ## Requisitos
@@ -50,25 +50,41 @@ Fluxo: `Secrets.xcconfig` → incluído por `Config/Base.xcconfig` → expandido
 
 ### Testes
 
-```bash
-# Domain, Data e Presentation no macOS, sem simulador (~0,5 s)
-cd Packages/DevicesKit && swift test
+No Xcode: **⌘U**. Na linha de comando:
 
-# Tudo, incluindo os testes de UI, no simulador
+```bash
+# Testes de unidade e integração (DevicesTests)
 xcodebuild test -project Devices.xcodeproj -scheme Devices \
-  -destination 'platform=iOS Simulator,name=iPhone 16'
+  -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:DevicesTests
+
+# Testes de UI (DevicesUITests)
+xcodebuild test -project Devices.xcodeproj -scheme Devices \
+  -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:DevicesUITests
 
 # Opcional: testes de contrato contra a API real (criam e apagam registros de teste)
-cd Packages/DevicesKit && LIVE_API_TOKEN=<token> swift test --filter LiveAPITests
+TEST_RUNNER_LIVE_API_TOKEN=<token> xcodebuild test -project Devices.xcodeproj -scheme Devices \
+  -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:DevicesTests/LiveAPITests
 ```
 
-| Camada | O que é testado | Como |
+| Pasta de testes | O que é testado | Como |
 |---|---|---|
-| Domain | Validação (incluindo os limites descobertos na API), MAC, filtros, regras de mescla da fila offline | Testes puros |
-| Data | Mapeamento da API e dos erros (com as respostas reais), Core Data (favoritos sobrevivem ao sync, fila offline, troca de id temporário) e repositório | HTTP simulado + Core Data real em `/dev/null` |
-| Presentation | Estados das telas, mensagens, validação por campo, reconexão | Repositório e rede falsos |
-| UI | Listar, validar, criar, favoritar, remover com confirmação e criar offline | XCUITest com um "servidor" em memória (`-ui-testing`) |
-| Contrato | CRUD completo, 409, 404, formato do 400 e limites de tamanho | API real, opcional (`LIVE_API_TOKEN`) |
+| `Features/` | ViewModels: estados das telas, mensagens, validação por campo, fila offline e reconexão | Mocks do repositório, da rede e da snackbar |
+| `Repositories/` | Sync, favoritos preservados, fila offline, troca de id temporário, corridas | `DeviceServiceMock` + Core Data real em memória (`/dev/null`) |
+| `Services/` | Mapeamento da API e dos erros (com as respostas reais), Core Data, snackbar | `HTTPClientMock`, Core Data em memória, `ClockMock` |
+| `Models/` | Validação (incluindo os limites descobertos na API), MAC, filtros, mescla da fila | Testes puros |
+| `DevicesUITests/` | Listar, validar, criar, favoritar, remover com confirmação e criar offline | XCUITest com um "servidor" em memória (`-ui-testing`) |
+| `Services/LiveAPITests` | CRUD completo, 409, 404, formato do 400 e limites de tamanho | API real, opcional |
+
+**Testes determinísticos.** Toda dependência é um protocolo, e cada teste usa um mock com respostas fixas (`DevicesTests/Mocks/`):
+
+- **Tempo e ids são dependências.** `ClockProtocol` e `IDGeneratorProtocol` têm mocks: o snackbar "espera" 3 s sem tempo real passar, e o id temporário de um dispositivo criado offline é sempre `local-id-1`.
+- **Streams finitos.** Os mocks de repositório e de rede emitem uma sequência fixa e terminam. Como `viewModel.start()` usa só tarefas estruturadas, ele retorna quando tudo terminou, e o teste confere o estado final logo depois do `await`. Não há `sleep`, *polling* nem timeout nos testes de ViewModel.
+- **Sem estado global.** O container dos testes é *task-local* (`DependencyContainer.$scoped`), então cada teste vê só os próprios mocks e os testes rodam em paralelo.
+- **Nomes no formato `test_<cenário>_<resultado esperado>`**, com o corpo em *given / when / then*.
+
+Verificação: a suíte de unidade rodou 20 vezes seguidas, em paralelo (3.120 execuções), sem nenhuma falha.
+
+A única espera que sobrou está nos testes de integração com o Core Data, que precisam aguardar a notificação de `save` vinda de outra fila. Ali o valor chega assim que a gravação termina, e o timeout serve só como proteção contra travamento.
 
 Para abrir o app com dados de exemplo, sem rede, adicione `-ui-testing` aos argumentos de execução do esquema. Variações: `-ui-testing-empty` e `-ui-testing-offline`.
 
@@ -79,24 +95,85 @@ swiftlint lint --strict
 swiftformat --lint .     # ou `swiftformat .` para corrigir
 ```
 
-O SwiftLint também roda como build phase no Xcode. O CI (GitHub Actions) roda lint, os testes do pacote e build + testes no simulador.
+O SwiftLint também roda como build phase no Xcode. O CI (GitHub Actions) tem três jobs em paralelo: lint, testes de unidade e build + testes de UI no simulador.
 
 ## Arquitetura
 
-MVVM com camadas separadas em módulos Swift Package locais:
+**MVVM**, com cada camada numa pasta e cada tela com sua `View` e seu `ViewModel` lado a lado:
 
 ```
-App            Views SwiftUI + AppContainer (composition root / injeção de dependência)
- ├── Presentation   ViewModels (ObservableObject) e textos para o usuário — sem SwiftUI
- ├── DesignSystem   cores, espaçamentos e componentes do style guide
- ├── Data           API (URLSession), Core Data, Repository, sincronização
- └── Domain         entidades, regras de validação/filtro e contratos (protocolos)
+Devices/
+├── App/
+│   ├── DevicesApp.swift
+│   └── DI/                      DependencyContainer, @Injected, container de exemplo (previews e testes de UI)
+├── Features/                    uma pasta por tela
+│   ├── DeviceList/
+│   │   ├── Views/               DeviceListView, DeviceRowView, DeviceActionsSheetView
+│   │   └── ViewModels/          DeviceListViewModel
+│   ├── DeviceForm/
+│   │   ├── Views/               DeviceFormView
+│   │   └── ViewModels/          DeviceFormViewModel
+│   └── DeviceInfo/
+│       ├── Views/               DeviceInfoView
+│       └── ViewModels/          DeviceInfoViewModel
+├── Models/                      Device, DeviceDraft (validação), DeviceFilter, DeviceError, PendingOperation…
+├── Repositories/                DeviceRepositoryProtocol, DeviceRepository (sync e fila offline), SyncGate
+├── Services/
+│   ├── Network/                 DeviceServiceProtocol, DeviceService (API), HTTPClient, DTOs, erros
+│   ├── Persistence/             DeviceLocalStoreProtocol, DeviceLocalStore (Core Data)
+│   ├── Connectivity/            NetworkMonitorProtocol, NetworkMonitor (NWPathMonitor)
+│   └── Feedback/                SnackbarServiceProtocol, SnackbarService
+├── Utilities/                   ClockProtocol, IDGeneratorProtocol
+├── Shared/                      componentes e extensões usados por várias telas
+└── Resources/
+Packages/DesignSystem/           módulo separado: cores, espaçamentos e componentes do style guide
+DevicesTests/                    Features/, Repositories/, Services/, Models/, Mocks/, Support/
+DevicesUITests/
 ```
 
-- **Domain** não conhece rede, banco nem UI: as regras de negócio são testadas isoladamente.
-- **Data** implementa os contratos do Domain.
-- **Presentation** contém os ViewModels. Eles não importam SwiftUI, então os testes rodam com `swift test` no Mac, sem simulador.
-- **App** só conhece abstrações, com uma exceção: o `AppContainer`, o único lugar que cria tipos concretos. Isso é injeção de dependência com container próprio, sem bibliotecas. Previews e testes de UI usam o mesmo container com um store em memória e um "servidor" falso.
+```
+View ──▶ ViewModel ──▶ Repository ──▶ Service (API)
+ (SwiftUI)  (ObservableObject)   │
+                                 └──▶ LocalStore (Core Data) ──▶ AsyncStream ──▶ ViewModel ──▶ View
+```
+
+- **View**: SwiftUI, só desenha o estado e repassa ações. Cria o seu ViewModel com `@StateObject`.
+- **ViewModel**: `final class … : ObservableObject` com `@Published`. Guarda o estado da tela, formata textos e chama o repositório. Não importa SwiftUI.
+- **Repository**: decide de onde vêm os dados. A tela lê só do banco local, e o repositório sincroniza o banco com a API e cuida da fila offline.
+- **Services**: fontes de dados remota (API) e local (Core Data), além de rede e snackbar. Cada uma atrás de um protocolo.
+- **Models**: structs `Sendable` com as regras de negócio puras (validação, filtros, mescla da fila).
+
+### Injeção de dependência
+
+O `DependencyContainer` é o único lugar que cria tipos concretos. O resto do app pede protocolos:
+
+```swift
+final class DeviceListViewModel: ObservableObject {
+    @Injected(\.deviceRepository) private var repository   // any DeviceRepositoryProtocol
+    @Injected(\.snackbar) private var snackbar             // any SnackbarServiceProtocol
+    @Injected(\.networkMonitor) private var network        // any NetworkMonitorProtocol
+}
+```
+
+- **`@Injected`** é um *property wrapper* que resolve a dependência uma vez, quando o ViewModel é criado.
+- **No app**, ele lê `DependencyContainer.shared`: `live()` (Core Data em disco + API real) ou, com `-ui-testing`, o container de exemplo (banco em memória + "servidor" falso). Os previews usam o mesmo container de exemplo.
+- **Nos testes**, o container é *task-local*: `DependencyContainer.$scoped.withValue(.mock(...)) { DeviceListViewModel() }`. Cada teste tem seus mocks sem mexer em estado global, então os testes podem rodar em paralelo.
+- **As camadas de baixo** (repositório e serviços) recebem as dependências pelo `init`, montadas no container. Assim, cada dependência fica explícita na assinatura.
+
+### Bibliotecas e ferramentas
+
+O app **não usa bibliotecas de terceiros**. Tudo é da Apple:
+
+| Uso | Framework |
+|---|---|
+| Interface | SwiftUI |
+| Banco local | Core Data |
+| Rede | URLSession (async/await) |
+| Conectividade | Network (`NWPathMonitor`) |
+| Logs | os (`Logger`) |
+| Testes | Swift Testing (unidade e integração) e XCTest/XCUITest (UI) |
+
+Ferramentas de desenvolvimento: XcodeGen (gera o `.xcodeproj`), SwiftLint e SwiftFormat (qualidade de código) e GitHub Actions (CI).
 
 ### Telas
 
@@ -147,8 +224,8 @@ O favorito só é apagado junto com o dispositivo: na remoção feita pelo usuá
 Criar, editar e remover funcionam **sem conexão**:
 
 1. A mudança é aplicada **no banco local na hora**, e o card ganha um ícone de "aguardando sincronização". Junto, ela entra numa fila persistida no Core Data (`PendingOperationRecord`).
-2. Um dispositivo criado offline recebe um **id temporário** (`local-<UUID>`). Quando o servidor confirma a criação, o id é trocado pelo id real numa única gravação, e o favorito acompanha a troca.
-3. Há **no máximo uma operação por dispositivo**, mesclada pelas regras do Domain (`PendingOperation.merge`):
+2. Um dispositivo criado offline recebe um **id temporário** (`local-<UUID>`, gerado por `IDGeneratorProtocol`). Quando o servidor confirma a criação, o id é trocado pelo id real numa única gravação, e o favorito acompanha a troca.
+3. Há **no máximo uma operação por dispositivo**, mescladas pela regra em `Models/PendingOperation.swift` (`PendingOperation.merge`):
 
    | Na fila | Nova ação | Resultado |
    |---|---|---|
@@ -170,7 +247,7 @@ Só a falta de conexão **antes** do envio (`.offline`) leva uma escrita para a 
 
 ### Concorrência com Core Data
 
-Objetos do Core Data nunca saem do contexto em que foram criados. As escritas passam por um único contexto em background, e por isso ficam serializadas. As leituras usam contextos curtos, e só valores `Device` (`Sendable`) atravessam threads. O modelo do Core Data é criado em código, não com `.xcdatamodeld`, para que `swift test` funcione na linha de comando e o esquema apareça no diff.
+Objetos do Core Data nunca saem do contexto em que foram criados. As escritas passam por um único contexto em background, e por isso ficam serializadas. As leituras usam contextos curtos, e só valores `Device` (`Sendable`) atravessam threads. O modelo do Core Data é criado em código, não com `.xcdatamodeld`, para que o esquema fique legível no diff.
 
 ## Decisões técnicas e trade-offs
 
@@ -178,13 +255,15 @@ Objetos do Core Data nunca saem do contexto em que foram criados. As escritas pa
 |---|---|---|
 | iOS + SwiftUI, alvo iOS 16 | Exigido pelo case | Sem SwiftData e `@Observable` (iOS 17) → `ObservableObject` + Core Data |
 | XcodeGen | O `.xcodeproj` não vai para o Git: sem conflitos de merge, projeto descrito em YAML legível | Um passo a mais para rodar (`xcodegen generate`) |
-| Pacote local modular | Fronteiras de camada garantidas pelo compilador; testes de Domain/Data rodam com `swift test` no macOS | Um pouco mais de cerimônia (`public`) |
+| MVVM por feature num único target, DesignSystem como módulo separado | Quem abre o projeto encontra cada tela com sua View e seu ViewModel, e as camadas ficam visíveis nas pastas | As fronteiras entre camadas são convenção (pastas e protocolos), não garantidas pelo compilador como seriam em módulos separados |
+| DI com `@Injected` + container próprio | Sem bibliotecas; dependências trocáveis por mocks; container *task-local* nos testes | Uma dependência não registrada só aparece em execução, não na compilação (mitigado: o container tem todos os campos obrigatórios) |
+| Testes de unidade no simulador | Tudo num target só, com Swift Testing em paralelo | Mais lentos que testes no macOS (~2 min no CI) |
 | Swift 6 + concorrência estrita | Erros de concorrência viram erros de compilação | Exige cuidado com Core Data (objetos não-`Sendable`) |
 | Exceção de ATS só para o host da API | A API do case é HTTP puro | Tráfego sem TLS; em produção seria HTTPS |
 | Core Data (não Realm/GRDB) | Nativo, sem dependências e listado no case | API mais verbosa; exige disciplina de contexto com Swift 6 |
-| Filtro e busca em memória (não `NSPredicate`) | Regra pura no Domain, testável sem banco; volume pequeno de dados | Com milhares de dispositivos, migraria para predicates/paginação |
+| Filtro e busca em memória (não `NSPredicate`) | Regra pura em `Models`, testável sem banco; volume pequeno de dados | Com milhares de dispositivos, migraria para predicates/paginação |
 | Fila offline com mescla por dispositivo | O usuário não perde o que fez sem conexão, e o servidor recebe só o estado final | Mais estados para testar; a duplicidade (409) só aparece quando a conexão volta |
-| Modelo Core Data em código, sem versões | `swift test` roda sem Xcode e o esquema fica legível no diff | Sem migração: se o esquema mudar, o banco local é recriado (os dispositivos voltam no sync, mas favoritos e fila antigos se perdem) |
+| Modelo Core Data em código, sem versões | O esquema fica legível no diff e não depende de editor visual | Sem migração: se o esquema mudar, o banco local é recriado (os dispositivos voltam no sync, mas favoritos e fila antigos se perdem) |
 | Cores do guia em fundos e ícones, tons mais escuros em textos | O verde `#00B26B` (2,8:1) e o cinza `#9DB3BD` (2,2:1) não atingem o contraste mínimo de 4,5:1 para texto | Textos verdes e cinzas ficam um pouco mais escuros que no protótipo (`#007A4A`, `#5F7379`) |
 | Tema escuro derivado | O guia não define tema escuro | As cores escuras são uma proposta minha |
 | SF Pro e SF Symbols no lugar de Open Sans e dos ícones do guia | Dynamic Type, acessibilidade e aparência nativa | Diferença visual pequena em relação ao protótipo |
