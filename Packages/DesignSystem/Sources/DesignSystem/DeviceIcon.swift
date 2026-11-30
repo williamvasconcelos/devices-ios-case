@@ -2,10 +2,9 @@ import SwiftUI
 
 /// Device type icon used in cards and the information screen.
 public struct DeviceIcon: View {
-    public enum Kind { case video, alarm }
-    private let kind: Kind
+    private let kind: DeviceIconKind
 
-    public init(_ kind: Kind) {
+    public init(_ kind: DeviceIconKind) {
         self.kind = kind
     }
 

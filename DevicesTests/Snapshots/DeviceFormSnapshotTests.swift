@@ -12,7 +12,7 @@ import Testing
 @Suite(.snapshots(record: .missing))
 struct DeviceFormSnapshotTests {
     private func makeView(
-        _ mode: DeviceFormViewModel.Mode,
+        _ mode: DeviceFormMode,
         prepare: (DeviceFormViewModel) async -> Void = { _ in }
     ) async -> some View {
         let viewModel = withDependencies(.mock()) { DeviceFormViewModel(mode: mode) }

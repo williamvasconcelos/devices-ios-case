@@ -3,18 +3,6 @@ import Foundation
 /// Dashboard state: local devices (from the database stream), the chip, the search and sync status.
 @MainActor
 final class DeviceListViewModel: ObservableObject {
-    enum Content: Equatable {
-        case loading
-        case devices([Device])
-        case empty(EmptyReason)
-        /// Nothing stored locally and the first sync failed.
-        case error(String)
-    }
-
-    enum EmptyReason: Equatable {
-        case noDevices, noFavorites, noResults
-    }
-
     @Published var searchText = ""
     @Published var filter: DeviceFilter = .all
     @Published private(set) var allDevices: [Device] = []
@@ -46,7 +34,7 @@ final class DeviceListViewModel: ObservableObject {
         pluralDevices(allDevices.count)
     }
 
-    var content: Content {
+    var content: DeviceListContent {
         guard hasLoadedLocal else { return .loading }
         if allDevices.isEmpty {
             if refreshError == .offline {

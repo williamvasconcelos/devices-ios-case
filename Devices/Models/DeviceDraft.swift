@@ -3,9 +3,9 @@ import Foundation
 /// User input for creating or editing a device, before it reaches the server.
 struct DeviceDraft: Hashable, Sendable {
     var name: String
-    var details: Device.Details
+    var details: DeviceDetails
 
-    init(name: String, details: Device.Details) {
+    init(name: String, details: DeviceDetails) {
         self.name = name
         self.details = details
     }
@@ -21,7 +21,7 @@ struct DeviceDraft: Hashable, Sendable {
     /// Trims text fields and normalizes the MAC address to the API format.
     /// Passwords are kept exactly as typed.
     func normalized() -> DeviceDraft {
-        let details: Device.Details = switch self.details {
+        let details: DeviceDetails = switch self.details {
         case let .video(info):
             .video(VideoInfo(serial: info.serial.trimmed, username: info.username.trimmed, password: info.password))
         case let .alarm(info):
@@ -35,12 +35,12 @@ struct DeviceDraft: Hashable, Sendable {
     func validate() -> [DeviceField: ValidationIssue] {
         var issues: [DeviceField: ValidationIssue] = [:]
         let draft = normalized()
-        issues[.name] = Self.check(draft.name, max: Limits.text)
+        issues[.name] = Self.check(draft.name, max: DeviceDraftLimits.text)
         switch draft.details {
         case let .video(info):
-            issues[.serial] = Self.check(info.serial, max: Limits.serial)
-            issues[.username] = Self.check(info.username, max: Limits.text)
-            issues[.password] = Self.check(info.password, max: Limits.text)
+            issues[.serial] = Self.check(info.serial, max: DeviceDraftLimits.serial)
+            issues[.username] = Self.check(info.username, max: DeviceDraftLimits.text)
+            issues[.password] = Self.check(info.password, max: DeviceDraftLimits.text)
         case let .alarm(info):
             if info.macAddress.isEmpty {
                 issues[.macAddress] = .required
@@ -56,12 +56,6 @@ struct DeviceDraft: Hashable, Sendable {
         return issues
     }
 
-    /// Length limits enforced by the server but missing from the OpenAPI spec (found with the live contract tests).
-    enum Limits {
-        static let text = 200
-        static let serial = 13
-    }
-
     private static func check(_ value: String, max: Int) -> ValidationIssue? {
         if value.isEmpty {
             return .required
@@ -75,22 +69,5 @@ struct DeviceDraft: Hashable, Sendable {
     /// API rule: 4 or 6 numeric digits.
     static func isValidAlarmPassword(_ value: String) -> Bool {
         [4, 6].contains(value.count) && value.allSatisfy { $0.isASCII && $0.isNumber }
-    }
-}
-
-enum DeviceField: String, Hashable, Sendable, CaseIterable {
-    case name, serial, username, password, macAddress
-}
-
-enum ValidationIssue: Hashable, Sendable {
-    case required
-    case invalidMACAddress
-    case invalidAlarmPassword
-    case tooLong(max: Int)
-}
-
-extension String {
-    var trimmed: String {
-        trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

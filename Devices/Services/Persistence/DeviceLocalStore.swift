@@ -9,14 +9,7 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
     private let container: NSPersistentContainer
     private let writeContext: NSManagedObjectContext
 
-    enum StoreType: Sendable {
-        /// SQLite file in Application Support. Survives app restarts.
-        case persistent
-        /// SQLite at /dev/null: same behavior as the real store (constraints included), nothing on disk. For tests.
-        case inMemory
-    }
-
-    init(storeType: StoreType = .persistent) throws {
+    init(storeType: DeviceStoreType = .persistent) throws {
         container = NSPersistentContainer(name: "Devices", managedObjectModel: DeviceStoreModel.shared)
         let description = NSPersistentStoreDescription()
         description.type = NSSQLiteStoreType
@@ -107,14 +100,14 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
 
     func fetchDevices() async throws -> [Device] {
         try await container.performBackgroundTask { context in
-            let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Device.entity)
+            let request = NSFetchRequest<NSManagedObject>(entityName: DeviceRecordKeys.entity)
             request.sortDescriptors = [
                 NSSortDescriptor(
-                    key: DeviceStoreModel.Device.name,
+                    key: DeviceRecordKeys.name,
                     ascending: true,
                     selector: #selector(NSString.localizedStandardCompare(_:))
                 ),
-                NSSortDescriptor(key: DeviceStoreModel.Device.id, ascending: true)
+                NSSortDescriptor(key: DeviceRecordKeys.id, ascending: true)
             ]
             let flags = try Self.flags(in: context)
             return try context.fetch(request).compactMap { Self.makeDevice(from: $0, flags: flags) }
@@ -125,10 +118,10 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
 
     func replaceDevices(ofKind kind: DeviceKind, with remote: [Device]) async throws {
         try await write { context in
-            let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Device.entity)
-            request.predicate = NSPredicate(format: "%K == %@", DeviceStoreModel.Device.kind, kind.rawValue)
+            let request = NSFetchRequest<NSManagedObject>(entityName: DeviceRecordKeys.entity)
+            request.predicate = NSPredicate(format: "%K == %@", DeviceRecordKeys.kind, kind.rawValue)
             var existing = try Dictionary(
-                context.fetch(request).map { ($0.value(forKey: DeviceStoreModel.Device.id) as? String ?? "", $0) },
+                context.fetch(request).map { ($0.value(forKey: DeviceRecordKeys.id) as? String ?? "", $0) },
                 uniquingKeysWith: { first, _ in first }
             )
             // Devices with a queued offline change keep their local state until that change is sent.
@@ -165,8 +158,8 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
         try await write { context in
             let isMarked = try Self.favoriteRecord(deviceID: deviceID, in: context) != nil
             if isFavorite, !isMarked {
-                let record = NSEntityDescription.insertNewObject(forEntityName: DeviceStoreModel.Favorite.entity, into: context)
-                record.setValue(deviceID, forKey: DeviceStoreModel.Favorite.deviceID)
+                let record = NSEntityDescription.insertNewObject(forEntityName: FavoriteRecordKeys.entity, into: context)
+                record.setValue(deviceID, forKey: FavoriteRecordKeys.deviceID)
             } else if !isFavorite {
                 try Self.deleteFavorite(deviceID: deviceID, in: context)
             }
@@ -191,19 +184,19 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
     }
 
     static func insertDeviceRecord(in context: NSManagedObjectContext) -> NSManagedObject {
-        NSEntityDescription.insertNewObject(forEntityName: DeviceStoreModel.Device.entity, into: context)
+        NSEntityDescription.insertNewObject(forEntityName: DeviceRecordKeys.entity, into: context)
     }
 
     static func deviceRecord(id: String, in context: NSManagedObjectContext) throws -> NSManagedObject? {
-        let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Device.entity)
-        request.predicate = NSPredicate(format: "%K == %@", DeviceStoreModel.Device.id, id)
+        let request = NSFetchRequest<NSManagedObject>(entityName: DeviceRecordKeys.entity)
+        request.predicate = NSPredicate(format: "%K == %@", DeviceRecordKeys.id, id)
         request.fetchLimit = 1
         return try context.fetch(request).first
     }
 
     static func favoriteRecord(deviceID: String, in context: NSManagedObjectContext) throws -> NSManagedObject? {
-        let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Favorite.entity)
-        request.predicate = NSPredicate(format: "%K == %@", DeviceStoreModel.Favorite.deviceID, deviceID)
+        let request = NSFetchRequest<NSManagedObject>(entityName: FavoriteRecordKeys.entity)
+        request.predicate = NSPredicate(format: "%K == %@", FavoriteRecordKeys.deviceID, deviceID)
         request.fetchLimit = 1
         return try context.fetch(request).first
     }
@@ -228,13 +221,13 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
     }
 
     private static func favoriteIDs(in context: NSManagedObjectContext) throws -> Set<String> {
-        let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Favorite.entity)
-        return try Set(context.fetch(request).compactMap { $0.value(forKey: DeviceStoreModel.Favorite.deviceID) as? String })
+        let request = NSFetchRequest<NSManagedObject>(entityName: FavoriteRecordKeys.entity)
+        return try Set(context.fetch(request).compactMap { $0.value(forKey: FavoriteRecordKeys.deviceID) as? String })
     }
 
     /// Writes server fields only. The favorite flag lives in `FavoriteRecord`, so it can't be clobbered here.
     static func apply(_ device: Device, to record: NSManagedObject) {
-        typealias Key = DeviceStoreModel.Device
+        typealias Key = DeviceRecordKeys
         record.setValue(device.id, forKey: Key.id)
         record.setValue(device.kind.rawValue, forKey: Key.kind)
         record.setValue(device.name, forKey: Key.name)
@@ -253,13 +246,13 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
     }
 
     private static func makeDevice(from record: NSManagedObject, flags: Flags) -> Device? {
-        typealias Key = DeviceStoreModel.Device
+        typealias Key = DeviceRecordKeys
         func string(_ key: String) -> String {
             record.value(forKey: key) as? String ?? ""
         }
         guard let id = record.value(forKey: Key.id) as? String,
               let kind = DeviceKind(rawValue: string(Key.kind)) else { return nil }
-        let details: Device.Details = switch kind {
+        let details: DeviceDetails = switch kind {
         case .video: .video(VideoInfo(serial: string(Key.serial), username: string(Key.username), password: string(Key.password)))
         case .alarm: .alarm(AlarmInfo(macAddress: string(Key.macAddress), password: string(Key.password)))
         }

@@ -3,10 +3,8 @@ import SwiftUI
 
 /// The prototype's bottom sheet: Informações, Editar, Marcar/Desmarcar favorito, Remover.
 struct DeviceActionsSheetView: View {
-    enum Action { case info, edit, toggleFavorite, delete }
-
     let device: Device
-    let onSelect: (Action) -> Void
+    let onSelect: (DeviceAction) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,7 +33,7 @@ struct DeviceActionsSheetView: View {
         .background(Palette.background)
     }
 
-    private func row(_ title: String, systemImage: String, action: Action, isDestructive: Bool = false) -> some View {
+    private func row(_ title: String, systemImage: String, action: DeviceAction, isDestructive: Bool = false) -> some View {
         Button { onSelect(action) } label: {
             Label {
                 Text(title)

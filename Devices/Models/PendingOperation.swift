@@ -5,20 +5,14 @@ import Foundation
 /// There is at most one operation per device: a new change is merged into the existing one, so the server only
 /// ever receives the final state (e.g. create + edit becomes one create with the latest data).
 struct PendingOperation: Hashable, Sendable {
-    enum Action: Hashable, Sendable {
-        case create(DeviceDraft)
-        case update(DeviceDraft)
-        case delete(DeviceKind)
-    }
-
     var deviceID: String
-    var action: Action
+    var action: PendingOperationAction
     /// Keeps the original position in the queue when operations are merged.
     var createdAt: Date
     /// Bumped on every merge. Lets the sync tell whether the user changed the operation while it was being sent.
     var revision: Int
 
-    init(deviceID: String, action: Action, createdAt: Date = Date(), revision: Int = 0) {
+    init(deviceID: String, action: PendingOperationAction, createdAt: Date = Date(), revision: Int = 0) {
         self.deviceID = deviceID
         self.action = action
         self.createdAt = createdAt

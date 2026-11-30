@@ -9,7 +9,7 @@ struct HTTPClient: HTTPClientProtocol {
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw DeviceErrorMapper.Invalid.response }
+        guard let http = response as? HTTPURLResponse else { throw InvalidResponseError.response }
         return (data, http)
     }
 }

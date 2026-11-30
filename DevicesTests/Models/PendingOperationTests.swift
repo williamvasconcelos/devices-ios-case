@@ -7,7 +7,7 @@ struct PendingOperationTests {
     private let draftB = DeviceDraft(name: "B", details: .video(VideoInfo(serial: "S", username: "u", password: "p")))
     private let date = Date(timeIntervalSince1970: 100)
 
-    private func operation(_ action: PendingOperation.Action, revision: Int = 0) -> PendingOperation {
+    private func operation(_ action: PendingOperationAction, revision: Int = 0) -> PendingOperation {
         PendingOperation(deviceID: "d1", action: action, createdAt: date, revision: revision)
     }
 

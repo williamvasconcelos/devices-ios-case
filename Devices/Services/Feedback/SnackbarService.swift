@@ -1,12 +1,5 @@
 import Foundation
 
-struct SnackbarMessage: Equatable, Identifiable, Sendable {
-    enum Style: Sendable { case success, error }
-    let id: Int
-    let text: String
-    let style: Style
-}
-
 /// Shows one message at a time at the bottom of the screen; a new message replaces the current one, and each
 /// message hides itself after `duration`. Observed by `SnackbarHost`.
 @MainActor
@@ -36,7 +29,7 @@ final class SnackbarService: ObservableObject, SnackbarServiceProtocol {
         current = nil
     }
 
-    private func show(_ text: String, style: SnackbarMessage.Style) {
+    private func show(_ text: String, style: SnackbarStyle) {
         dismissTask?.cancel()
         nextID += 1
         let message = SnackbarMessage(id: nextID, text: text, style: style)

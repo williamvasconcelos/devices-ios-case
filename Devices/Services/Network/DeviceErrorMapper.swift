@@ -2,13 +2,10 @@ import Foundation
 
 /// Turns transport errors and HTTP statuses into `DeviceError`, the only error type the UI deals with.
 enum DeviceErrorMapper {
-    /// Internal marker for responses we can't make sense of.
-    enum Invalid: Error { case response }
-
     static func map(_ error: Error) -> DeviceError {
         switch error {
         case let error as DeviceError: return error
-        case is Invalid, is DecodingError: return .invalidResponse
+        case is InvalidResponseError, is DecodingError: return .invalidResponse
         case let error as URLError: return map(error)
         default: return .unknown
         }

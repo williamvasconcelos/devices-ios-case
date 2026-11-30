@@ -3,11 +3,6 @@ import Foundation
 /// Add/Edit form. Validates with the domain rules, shows errors per field and saves through the repository.
 @MainActor
 final class DeviceFormViewModel: ObservableObject {
-    enum Mode: Equatable {
-        case create
-        case edit(Device)
-    }
-
     @Published var kind: DeviceKind {
         didSet { revalidateIfNeeded() }
     }
@@ -35,13 +30,13 @@ final class DeviceFormViewModel: ObservableObject {
     @Published private(set) var errors: [DeviceField: String] = [:]
     @Published private(set) var isSaving = false
 
-    let mode: Mode
+    let mode: DeviceFormMode
     @Injected(\.deviceRepository) private var repository
     @Injected(\.snackbar) private var snackbar
     /// Errors appear after the first save attempt, then update live as the user types.
     private var hasAttemptedSave = false
 
-    init(mode: Mode) {
+    init(mode: DeviceFormMode) {
         self.mode = mode
         kind = .video
         name = ""
@@ -85,7 +80,7 @@ final class DeviceFormViewModel: ObservableObject {
     }
 
     var draft: DeviceDraft {
-        let details: Device.Details = switch kind {
+        let details: DeviceDetails = switch kind {
         case .video: .video(VideoInfo(serial: serial, username: username, password: password))
         case .alarm: .alarm(AlarmInfo(macAddress: macAddress, password: password))
         }

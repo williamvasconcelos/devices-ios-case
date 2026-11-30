@@ -2,6 +2,6 @@ import DesignSystem
 
 extension DeviceIcon {
     init(_ kind: DeviceKind) {
-        self.init(kind == .video ? DeviceIcon.Kind.video : .alarm)
+        self.init(kind == .video ? DeviceIconKind.video : .alarm)
     }
 }

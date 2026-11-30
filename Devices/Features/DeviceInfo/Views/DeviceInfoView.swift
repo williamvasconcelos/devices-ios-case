@@ -73,7 +73,7 @@ struct DeviceInfoView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func rowView(_ row: DeviceInfoViewModel.Row) -> some View {
+    private func rowView(_ row: DeviceInfoRow) -> some View {
         HStack {
             Text(row.label).foregroundStyle(Palette.textSecondary)
             Spacer(minLength: Spacing.m)

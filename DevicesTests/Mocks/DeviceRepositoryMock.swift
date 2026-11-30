@@ -4,20 +4,11 @@ import Foundation
 /// Repository for ViewModel tests. Everything is decided up front by the test:
 /// - `emissions` is what the database stream sends, in order, before it ends. A finite stream makes
 ///   `viewModel.start()` return, so the test checks the final state right after `await`, without waiting;
-/// - each method returns the configured result and records a `Call`.
+/// - each method returns the configured result and records a `RepositoryCall`.
 final class DeviceRepositoryMock: DeviceRepositoryProtocol, @unchecked Sendable {
-    enum Call: Equatable {
-        case syncPendingChanges
-        case refresh
-        case create(name: String)
-        case update(id: String, name: String)
-        case delete(id: String)
-        case setFavorite(id: String, isFavorite: Bool)
-    }
-
     // The lock makes the mock safe to touch from the ViewModel (main actor) and from the test.
     private let lock = NSLock()
-    private var recorded: [Call] = []
+    private var recorded: [RepositoryCall] = []
 
     var emissions: [[Device]]
     var syncReport = SyncReport()
@@ -32,11 +23,11 @@ final class DeviceRepositoryMock: DeviceRepositoryProtocol, @unchecked Sendable 
         self.emissions = emissions
     }
 
-    var calls: [Call] {
+    var calls: [RepositoryCall] {
         lock.withLock { recorded }
     }
 
-    private func record(_ call: Call) {
+    private func record(_ call: RepositoryCall) {
         lock.withLock { recorded.append(call) }
     }
 

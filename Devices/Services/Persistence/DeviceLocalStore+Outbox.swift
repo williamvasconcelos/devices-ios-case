@@ -13,14 +13,14 @@ extension DeviceLocalStore {
                 }
                 return
             }
-            Self.applyOperation(merged, to: record ?? Self.insert(DeviceStoreModel.Operation.entity, in: context))
+            Self.applyOperation(merged, to: record ?? Self.insert(PendingOperationRecordKeys.entity, in: context))
         }
     }
 
     func pendingOperations() async throws -> [PendingOperation] {
         try await read { context in
-            let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Operation.entity)
-            request.sortDescriptors = [NSSortDescriptor(key: DeviceStoreModel.Operation.createdAt, ascending: true)]
+            let request = NSFetchRequest<NSManagedObject>(entityName: PendingOperationRecordKeys.entity)
+            request.sortDescriptors = [NSSortDescriptor(key: PendingOperationRecordKeys.createdAt, ascending: true)]
             return try context.fetch(request).compactMap(Self.makeOperation)
         }
     }
@@ -61,7 +61,7 @@ extension DeviceLocalStore {
 
             guard let operation, let pending = Self.makeOperation(operation) else {
                 let delete = PendingOperation(deviceID: created.id, action: .delete(created.kind))
-                Self.applyOperation(delete, to: Self.insert(DeviceStoreModel.Operation.entity, in: context))
+                Self.applyOperation(delete, to: Self.insert(PendingOperationRecordKeys.entity, in: context))
                 return
             }
 
@@ -76,7 +76,7 @@ extension DeviceLocalStore {
                     // from the queued data so required fields are filled.
                     Self.apply(Device(id: created.id, name: draft.name, details: draft.details), to: deviceRecord)
                 } else {
-                    deviceRecord.setValue(created.id, forKey: DeviceStoreModel.Device.id)
+                    deviceRecord.setValue(created.id, forKey: DeviceRecordKeys.id)
                 }
                 if case let .create(draft) = pending.action {
                     var update = pending
@@ -86,7 +86,7 @@ extension DeviceLocalStore {
                 }
             }
             if let favorite = try Self.favoriteRecord(deviceID: localID, in: context) {
-                favorite.setValue(created.id, forKey: DeviceStoreModel.Favorite.deviceID)
+                favorite.setValue(created.id, forKey: FavoriteRecordKeys.deviceID)
             }
         }
     }
@@ -94,19 +94,19 @@ extension DeviceLocalStore {
     // MARK: - Mapping
 
     static func operationRecord(deviceID: String, in context: NSManagedObjectContext) throws -> NSManagedObject? {
-        let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Operation.entity)
-        request.predicate = NSPredicate(format: "%K == %@", DeviceStoreModel.Operation.deviceID, deviceID)
+        let request = NSFetchRequest<NSManagedObject>(entityName: PendingOperationRecordKeys.entity)
+        request.predicate = NSPredicate(format: "%K == %@", PendingOperationRecordKeys.deviceID, deviceID)
         request.fetchLimit = 1
         return try context.fetch(request).first
     }
 
     static func pendingDeviceIDs(in context: NSManagedObjectContext) throws -> Set<String> {
-        let request = NSFetchRequest<NSManagedObject>(entityName: DeviceStoreModel.Operation.entity)
-        return try Set(context.fetch(request).compactMap { $0.value(forKey: DeviceStoreModel.Operation.deviceID) as? String })
+        let request = NSFetchRequest<NSManagedObject>(entityName: PendingOperationRecordKeys.entity)
+        return try Set(context.fetch(request).compactMap { $0.value(forKey: PendingOperationRecordKeys.deviceID) as? String })
     }
 
     private static func applyOperation(_ operation: PendingOperation, to record: NSManagedObject) {
-        typealias Key = DeviceStoreModel.Operation
+        typealias Key = PendingOperationRecordKeys
         record.setValue(operation.deviceID, forKey: Key.deviceID)
         record.setValue(operation.createdAt, forKey: Key.createdAt)
         record.setValue(Int64(operation.revision), forKey: Key.revision)
@@ -141,18 +141,18 @@ extension DeviceLocalStore {
     }
 
     private static func makeOperation(_ record: NSManagedObject) -> PendingOperation? {
-        typealias Key = DeviceStoreModel.Operation
+        typealias Key = PendingOperationRecordKeys
         func string(_ key: String) -> String {
             record.value(forKey: key) as? String ?? ""
         }
         guard let deviceID = record.value(forKey: Key.deviceID) as? String,
               let kind = DeviceKind(rawValue: string(Key.kind)) else { return nil }
-        let details: Device.Details = switch kind {
+        let details: DeviceDetails = switch kind {
         case .video: .video(VideoInfo(serial: string(Key.serial), username: string(Key.username), password: string(Key.password)))
         case .alarm: .alarm(AlarmInfo(macAddress: string(Key.macAddress), password: string(Key.password)))
         }
         let draft = DeviceDraft(name: string(Key.name), details: details)
-        let action: PendingOperation.Action
+        let action: PendingOperationAction
         switch string(Key.action) {
         case "create": action = .create(draft)
         case "update": action = .update(draft)

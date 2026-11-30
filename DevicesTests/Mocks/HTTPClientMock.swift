@@ -3,15 +3,10 @@ import Foundation
 
 /// Replies with queued responses, in order, and records every request.
 actor HTTPClientMock: HTTPClientProtocol {
-    enum Reply: Sendable {
-        case status(Int, String)
-        case failure(URLError.Code)
-    }
-
-    private var replies: [Reply]
+    private var replies: [HTTPClientMockReply]
     private(set) var requests: [URLRequest] = []
 
-    init(_ replies: Reply...) {
+    init(_ replies: HTTPClientMockReply...) {
         self.replies = replies
     }
 

@@ -8,7 +8,7 @@ struct DeviceFormView: View {
     @FocusState private var focus: DeviceField?
     @Environment(\.dismiss) private var dismiss
 
-    init(mode: DeviceFormViewModel.Mode) {
+    init(mode: DeviceFormMode) {
         _viewModel = StateObject(wrappedValue: DeviceFormViewModel(mode: mode))
     }
 

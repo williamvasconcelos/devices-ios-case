@@ -9,77 +9,47 @@ import CoreData
 ///   which is how favorites survive every refresh (see README → "Favoritos e sincronização").
 /// - `PendingOperationRecord` is the outbox: at most one queued offline change per device.
 enum DeviceStoreModel {
-    enum Device {
-        static let entity = "DeviceRecord"
-        static let id = "id"
-        static let kind = "kind"
-        static let name = "name"
-        static let serial = "serial"
-        static let username = "username"
-        static let password = "password"
-        static let macAddress = "macAddress"
-    }
-
-    enum Favorite {
-        static let entity = "FavoriteRecord"
-        static let deviceID = "deviceID"
-    }
-
-    enum Operation {
-        static let entity = "PendingOperationRecord"
-        static let deviceID = "deviceID"
-        static let action = "action"
-        static let kind = "kind"
-        static let name = "name"
-        static let serial = "serial"
-        static let username = "username"
-        static let password = "password"
-        static let macAddress = "macAddress"
-        static let createdAt = "createdAt"
-        static let revision = "revision"
-    }
-
     /// Built once and shared: several containers using different model instances for the same entities confuse Core Data.
     /// It is never mutated after creation, so sharing it across threads is safe.
     nonisolated(unsafe) static let shared: NSManagedObjectModel = makeModel()
 
     private static func makeModel() -> NSManagedObjectModel {
         let device = NSEntityDescription()
-        device.name = Device.entity
+        device.name = DeviceRecordKeys.entity
         device.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
         device.properties = [
-            attribute(Device.id),
-            attribute(Device.kind),
-            attribute(Device.name),
-            attribute(Device.serial, optional: true),
-            attribute(Device.username, optional: true),
-            attribute(Device.password, optional: true),
-            attribute(Device.macAddress, optional: true)
+            attribute(DeviceRecordKeys.id),
+            attribute(DeviceRecordKeys.kind),
+            attribute(DeviceRecordKeys.name),
+            attribute(DeviceRecordKeys.serial, optional: true),
+            attribute(DeviceRecordKeys.username, optional: true),
+            attribute(DeviceRecordKeys.password, optional: true),
+            attribute(DeviceRecordKeys.macAddress, optional: true)
         ]
-        device.uniquenessConstraints = [[Device.id]]
+        device.uniquenessConstraints = [[DeviceRecordKeys.id]]
 
         let favorite = NSEntityDescription()
-        favorite.name = Favorite.entity
+        favorite.name = FavoriteRecordKeys.entity
         favorite.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
-        favorite.properties = [attribute(Favorite.deviceID)]
-        favorite.uniquenessConstraints = [[Favorite.deviceID]]
+        favorite.properties = [attribute(FavoriteRecordKeys.deviceID)]
+        favorite.uniquenessConstraints = [[FavoriteRecordKeys.deviceID]]
 
         let operation = NSEntityDescription()
-        operation.name = Operation.entity
+        operation.name = PendingOperationRecordKeys.entity
         operation.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
         operation.properties = [
-            attribute(Operation.deviceID),
-            attribute(Operation.action),
-            attribute(Operation.kind),
-            attribute(Operation.name, optional: true),
-            attribute(Operation.serial, optional: true),
-            attribute(Operation.username, optional: true),
-            attribute(Operation.password, optional: true),
-            attribute(Operation.macAddress, optional: true),
-            attribute(Operation.createdAt, type: .dateAttributeType),
-            attribute(Operation.revision, type: .integer64AttributeType)
+            attribute(PendingOperationRecordKeys.deviceID),
+            attribute(PendingOperationRecordKeys.action),
+            attribute(PendingOperationRecordKeys.kind),
+            attribute(PendingOperationRecordKeys.name, optional: true),
+            attribute(PendingOperationRecordKeys.serial, optional: true),
+            attribute(PendingOperationRecordKeys.username, optional: true),
+            attribute(PendingOperationRecordKeys.password, optional: true),
+            attribute(PendingOperationRecordKeys.macAddress, optional: true),
+            attribute(PendingOperationRecordKeys.createdAt, type: .dateAttributeType),
+            attribute(PendingOperationRecordKeys.revision, type: .integer64AttributeType)
         ]
-        operation.uniquenessConstraints = [[Operation.deviceID]]
+        operation.uniquenessConstraints = [[PendingOperationRecordKeys.deviceID]]
 
         let model = NSManagedObjectModel()
         model.entities = [device, favorite, operation]

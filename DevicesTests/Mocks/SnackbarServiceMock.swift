@@ -3,14 +3,9 @@
 /// Records every message instead of showing it, so tests check exactly what the user would read.
 @MainActor
 final class SnackbarServiceMock: SnackbarServiceProtocol {
-    enum Message: Equatable {
-        case success(String)
-        case error(String)
-    }
+    private(set) var messages: [RecordedSnackbarMessage] = []
 
-    private(set) var messages: [Message] = []
-
-    var last: Message? {
+    var last: RecordedSnackbarMessage? {
         messages.last
     }
 

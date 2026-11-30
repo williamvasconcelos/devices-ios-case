@@ -10,7 +10,7 @@ struct DevicesCoordinatorView: View {
     var body: some View {
         NavigationStack(path: $coordinator.path) {
             DeviceListView(viewModel: coordinator.listViewModel)
-                .navigationDestination(for: DevicesCoordinator.Route.self, destination: destination)
+                .navigationDestination(for: DevicesRoute.self, destination: destination)
         }
         .tint(Palette.primaryText)
         .sheet(item: $coordinator.sheet, onDismiss: coordinator.sheetDidDismiss, content: sheetContent)
@@ -23,7 +23,7 @@ struct DevicesCoordinatorView: View {
     }
 
     @ViewBuilder
-    private func destination(_ route: DevicesCoordinator.Route) -> some View {
+    private func destination(_ route: DevicesRoute) -> some View {
         switch route {
         case let .info(deviceID):
             DeviceInfoView(deviceID: deviceID)
@@ -31,7 +31,7 @@ struct DevicesCoordinatorView: View {
     }
 
     @ViewBuilder
-    private func sheetContent(_ sheet: DevicesCoordinator.Sheet) -> some View {
+    private func sheetContent(_ sheet: DevicesSheet) -> some View {
         switch sheet {
         case let .actions(device):
             DeviceActionsSheetView(device: device) { action in

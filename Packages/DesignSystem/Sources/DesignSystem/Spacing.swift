@@ -8,9 +8,3 @@ public enum Spacing {
     public static let l: CGFloat = 16
     public static let xl: CGFloat = 24
 }
-
-public enum Radius {
-    public static let field: CGFloat = 4
-    public static let card: CGFloat = 8
-    public static let pill: CGFloat = 999
-}

@@ -13,13 +13,13 @@ struct APIConfigurationTests {
 
     @Test(arguments: ["", "   ", "$(API_TOKEN)", "paste-your-token-here"])
     func test_rejectsMissingOrPlaceholderToken(token: String) {
-        #expect(throws: APIConfiguration.LoadError.missingToken) {
+        #expect(throws: APIConfigurationError.missingToken) {
             try APIConfiguration.load(from: ["APIBaseURL": url, "APIToken": token])
         }
     }
 
     @Test func test_rejectsMissingToken() {
-        #expect(throws: APIConfiguration.LoadError.missingToken) {
+        #expect(throws: APIConfigurationError.missingToken) {
             try APIConfiguration.load(from: ["APIBaseURL": url])
         }
     }
@@ -28,7 +28,7 @@ struct APIConfigurationTests {
     func test_rejectsInvalidBaseURL(value: String?) {
         var info: [String: Any] = ["APIToken": "abc"]
         info["APIBaseURL"] = value
-        #expect(throws: APIConfiguration.LoadError.missingBaseURL) {
+        #expect(throws: APIConfigurationError.missingBaseURL) {
             try APIConfiguration.load(from: info)
         }
     }

@@ -5,27 +5,8 @@ import Foundation
 /// that leads, so no screen knows about another. ViewModels know nothing about navigation.
 @MainActor
 final class DevicesCoordinator: ObservableObject {
-    /// Screens pushed on the navigation stack.
-    enum Route: Hashable {
-        case info(deviceID: String)
-    }
-
-    /// Modal screens.
-    enum Sheet: Identifiable, Equatable {
-        case actions(Device)
-        case form(DeviceFormViewModel.Mode)
-
-        var id: String {
-            switch self {
-            case let .actions(device): "actions-\(device.id)"
-            case .form(.create): "form-create"
-            case let .form(.edit(device)): "form-edit-\(device.id)"
-            }
-        }
-    }
-
-    @Published var path: [Route] = []
-    @Published var sheet: Sheet?
+    @Published var path: [DevicesRoute] = []
+    @Published var sheet: DevicesSheet?
     /// Waiting for the "Remover dispositivo?" confirmation.
     @Published var deviceToDelete: Device?
 
@@ -70,7 +51,7 @@ final class DevicesCoordinator: ObservableObject {
 
     // MARK: - Actions sheet
 
-    func handle(_ action: DeviceActionsSheetView.Action, for device: Device) async {
+    func handle(_ action: DeviceAction, for device: Device) async {
         switch action {
         case .toggleFavorite:
             sheet = nil

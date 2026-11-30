@@ -6,7 +6,7 @@ struct DeviceFormViewModelTests {
     let repository = DeviceRepositoryMock()
     let snackbar = SnackbarServiceMock()
 
-    private func makeSUT(_ mode: DeviceFormViewModel.Mode = .create) -> DeviceFormViewModel {
+    private func makeSUT(_ mode: DeviceFormMode = .create) -> DeviceFormViewModel {
         withDependencies(.mock(repository: repository, snackbar: snackbar)) {
             DeviceFormViewModel(mode: mode)
         }

@@ -3,16 +3,6 @@ import Foundation
 /// Information screen: follows one device in the database, so edits and favorite changes show up live.
 @MainActor
 final class DeviceInfoViewModel: ObservableObject {
-    struct Row: Equatable, Identifiable {
-        var id: String {
-            label
-        }
-
-        let label: String
-        let value: String
-        let isCopyable: Bool
-    }
-
     @Published private(set) var device: Device?
     /// Becomes true if the device disappears (removed by the user or by a sync), so the screen can close.
     @Published private(set) var wasRemoved = false
@@ -25,21 +15,21 @@ final class DeviceInfoViewModel: ObservableObject {
         self.deviceID = deviceID
     }
 
-    var rows: [Row] {
+    var rows: [DeviceInfoRow] {
         guard let device else { return [] }
-        let type = Row(label: "Tipo", value: device.kind.title, isCopyable: false)
-        var rows: [Row] = switch device.details {
+        let type = DeviceInfoRow(label: "Tipo", value: device.kind.title, isCopyable: false)
+        var rows: [DeviceInfoRow] = switch device.details {
         case let .video(info):
             [
                 type,
-                Row(label: "Número de série", value: info.serial, isCopyable: true),
-                Row(label: "Usuário", value: info.username, isCopyable: true)
+                DeviceInfoRow(label: "Número de série", value: info.serial, isCopyable: true),
+                DeviceInfoRow(label: "Usuário", value: info.username, isCopyable: true)
             ]
         case let .alarm(info):
-            [type, Row(label: "MAC Address", value: MACAddress.formatted(info.macAddress), isCopyable: true)]
+            [type, DeviceInfoRow(label: "MAC Address", value: MACAddress.formatted(info.macAddress), isCopyable: true)]
         }
         if device.isPendingSync {
-            rows.append(Row(label: "Sincronização", value: "Aguardando conexão", isCopyable: false))
+            rows.append(DeviceInfoRow(label: "Sincronização", value: "Aguardando conexão", isCopyable: false))
         }
         return rows
     }
@@ -62,7 +52,7 @@ final class DeviceInfoViewModel: ObservableObject {
         }
     }
 
-    func didCopy(_ row: Row) {
+    func didCopy(_ row: DeviceInfoRow) {
         snackbar.success("\(row.label) copiado")
     }
 }

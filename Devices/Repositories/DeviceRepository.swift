@@ -247,7 +247,7 @@ final class DeviceRepository: DeviceRepositoryProtocol {
     // MARK: - Helpers
 
     /// A queued change stamped with the injected clock (keeps the queue order testable).
-    private func operation(_ deviceID: String, _ action: PendingOperation.Action) -> PendingOperation {
+    private func operation(_ deviceID: String, _ action: PendingOperationAction) -> PendingOperation {
         PendingOperation(deviceID: deviceID, action: action, createdAt: clock.now())
     }
 

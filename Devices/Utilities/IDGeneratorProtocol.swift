@@ -4,9 +4,3 @@ import Foundation
 protocol IDGeneratorProtocol: Sendable {
     func makeID() -> String
 }
-
-struct UUIDGenerator: IDGeneratorProtocol {
-    func makeID() -> String {
-        UUID().uuidString
-    }
-}
