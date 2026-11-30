@@ -80,6 +80,30 @@ final class DevicesUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 dispositivos"].exists)
     }
 
+    /// Information screen: the coordinator opens the edit form over the pushed screen, and a confirmed removal
+    /// leaves the screen and returns to the list.
+    func testInformationScreenOpensEditAndRemovalReturnsToTheList() {
+        launch()
+        app.staticTexts["Câmera 1"].tap()
+        XCTAssertTrue(app.navigationBars["Informações"].waitForExistence(timeout: 5))
+
+        app.navigationBars["Informações"].buttons["Editar"].tap()
+        XCTAssertTrue(app.navigationBars["Editar dispositivo"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Nome"].value as? String, "Câmera 1")
+        app.buttons["Cancelar"].tap()
+
+        let remove = app.buttons["Remover dispositivo"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.tap()
+        let alert = app.alerts["Remover dispositivo?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Remover"].tap()
+
+        XCTAssertTrue(app.navigationBars["Meus dispositivos"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["2 dispositivos"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Câmera 1"].exists)
+    }
+
     func testOfflineCreateIsQueuedAndExplained() {
         launch("-ui-testing-offline")
         let banner = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sem conexão. Você pode")).firstMatch
