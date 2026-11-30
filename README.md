@@ -54,9 +54,10 @@ Fluxo: `Secrets.xcconfig` → incluído por `Config/Base.xcconfig` → expandido
 No Xcode: **⌘U**. Na linha de comando:
 
 ```bash
-# Testes de unidade e integração (DevicesTests)
+# Testes de unidade, integração e snapshot (DevicesTests). Use um iPhone 17 Pro com iOS 26,
+# o mesmo aparelho em que as imagens de referência foram gravadas.
 xcodebuild test -project Devices.xcodeproj -scheme Devices \
-  -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:DevicesTests
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -only-testing:DevicesTests
 
 # Testes de UI (DevicesUITests)
 xcodebuild test -project Devices.xcodeproj -scheme Devices \
@@ -69,11 +70,11 @@ TEST_RUNNER_LIVE_API_TOKEN=<token> xcodebuild test -project Devices.xcodeproj -s
 
 | Pasta de testes | O que é testado | Como |
 |---|---|---|
-| `Features/` | ViewModels: estados das telas, mensagens, validação por campo, fila offline e reconexão | Mocks do repositório, da rede e da snackbar |
+| `Features/` | ViewModels (estados das telas, mensagens, validação por campo, fila offline e reconexão) e o filtro dos chips | Mocks do repositório, da rede e da snackbar |
 | `Repositories/` | Sync, favoritos preservados, fila offline, troca de id temporário, corridas | `DeviceServiceMock` + Core Data real em memória (`/dev/null`) |
 | `Services/` | Mapeamento da API e dos erros (com as respostas reais), Core Data, snackbar | `HTTPClientMock`, Core Data em memória, `ClockMock` |
 | `Snapshots/` | Aparência do card, da bottom sheet, dos estados vazio/erro, da snackbar e dos campos do formulário (vazios, com erros, editando) | swift-snapshot-testing, imagens de referência em `__Snapshots__/` |
-| `Models/` | Validação (incluindo os limites descobertos na API), MAC, filtros, mescla da fila | Testes puros |
+| `Models/` | Validação (incluindo os limites descobertos na API), MAC, mescla da fila | Testes puros |
 | `Coordinators/` | Rotas: push, sheets, ações da bottom sheet só depois que ela fecha, confirmação de remoção | Mocks do repositório e da snackbar |
 | `DevicesUITests/` | Listar, validar, criar, favoritar, remover com confirmação (pela lista e pela tela de Informações), editar a partir de Informações e criar offline | XCUITest com um "servidor" em memória (`-ui-testing`) |
 | `Services/LiveAPITests` | CRUD completo, 409, 404, formato do 400 e limites de tamanho | API real, opcional |
@@ -111,38 +112,47 @@ O SwiftLint também roda como build phase no Xcode. O CI (GitHub Actions) tem tr
 
 ## Arquitetura
 
-**MVVM**, com cada camada numa pasta e cada tela com sua `View` e seu `ViewModel` lado a lado:
+**MVVM**, com cada camada numa pasta e cada tela com sua `View`, seu `ViewModel` e seus modelos lado a lado:
 
 ```
 Devices/
 ├── App/
 │   ├── DevicesApp.swift
-│   └── DI/                      DependencyContainer, @Injected, container de exemplo (previews e testes de UI)
-├── Coordinators/                DevicesCoordinator (rotas) e DevicesCoordinatorView (NavigationStack, sheets, alerta)
+│   └── DI/                      DependencyContainer, @Injected
+│       └── Preview/             container de exemplo, "servidor" em memória e dados de exemplo (previews e testes de UI)
+├── Coordinators/                DevicesCoordinator, DevicesCoordinatorView, DevicesRoute, DevicesSheet
 ├── Features/                    uma pasta por tela
 │   ├── DeviceList/
 │   │   ├── Views/               DeviceListView, DeviceRowView, DeviceActionsSheetView
-│   │   └── ViewModels/          DeviceListViewModel
+│   │   ├── ViewModels/          DeviceListViewModel
+│   │   └── Models/              DeviceListContent, DeviceListEmptyReason, DeviceFilter (chips), DeviceAction
 │   ├── DeviceForm/
-│   │   ├── Views/               DeviceFormView
-│   │   └── ViewModels/          DeviceFormViewModel
+│   │   ├── Views/               DeviceFormView, DeviceFormFieldsView
+│   │   ├── ViewModels/          DeviceFormViewModel
+│   │   └── Models/              DeviceFormMode
 │   └── DeviceInfo/
 │       ├── Views/               DeviceInfoView
-│       └── ViewModels/          DeviceInfoViewModel
-├── Models/                      Device, DeviceDraft (validação), DeviceFilter, DeviceError, PendingOperation…
+│       ├── ViewModels/          DeviceInfoViewModel
+│       └── Models/              DeviceInfoRow
+├── Models/                      modelos de domínio: Device, DeviceDetails, DeviceDraft (validação), DeviceError,
+│                                PendingOperation (fila offline), SyncReport…
 ├── Repositories/                DeviceRepositoryProtocol, DeviceRepository (sync e fila offline), SyncGate
 ├── Services/
-│   ├── Network/                 DeviceServiceProtocol, DeviceService (API), HTTPClient, DTOs, erros
-│   ├── Persistence/             DeviceLocalStoreProtocol, DeviceLocalStore (Core Data)
+│   ├── Network/                 DeviceServiceProtocol, DeviceService (API), HTTPClient, um DTO por arquivo, erros
+│   ├── Persistence/             DeviceLocalStoreProtocol, DeviceLocalStore (Core Data), chaves das entidades
 │   ├── Connectivity/            NetworkMonitorProtocol, NetworkMonitor (NWPathMonitor)
-│   └── Feedback/                SnackbarServiceProtocol, SnackbarService
-├── Utilities/                   ClockProtocol, IDGeneratorProtocol
+│   └── Feedback/                SnackbarServiceProtocol, SnackbarService, SnackbarMessage
+├── Utilities/                   ClockProtocol + SystemClock, IDGeneratorProtocol + UUIDGenerator
 ├── Shared/                      componentes e extensões usados por várias telas
 └── Resources/
 Packages/DesignSystem/           módulo separado: cores, espaçamentos e componentes do style guide
-DevicesTests/                    Features/, Repositories/, Services/, Models/, Mocks/, Support/
+DevicesTests/                    Features/, Coordinators/, Repositories/, Services/, Models/, Snapshots/, Mocks/, Support/
 DevicesUITests/
 ```
+
+**Convenções**
+- **Um tipo por arquivo**, com o nome do tipo. Protocolo e implementação ficam em arquivos separados (`DeviceServiceProtocol.swift` e `DeviceService.swift`). Não há tipos aninhados: o estado de uma tela é um tipo próprio, como `DeviceListContent`. A exceção são tipos `private` usados por um arquivo só (por exemplo, `ObserverToken` no Core Data e as `CodingKeys` de um DTO). Separá-los obrigaria a deixá-los visíveis no app inteiro.
+- **Onde fica um modelo.** Se o Repository ou um Service usa o modelo, ele é de domínio e fica em `Models/`: colocá-lo dentro de uma feature faria a camada de dados depender de uma tela. Se só uma tela usa, ele fica em `Features/<Tela>/Models/` (por exemplo, `DeviceFilter`, os chips da lista).
 
 ```
 View ──▶ ViewModel ──▶ Repository ──▶ Service (API)
@@ -155,7 +165,7 @@ View ──▶ ViewModel ──▶ Repository ──▶ Service (API)
 - **ViewModel**: `final class … : ObservableObject` com `@Published`. Guarda o estado da tela, formata textos e chama o repositório. Não importa SwiftUI.
 - **Repository**: decide de onde vêm os dados. A tela lê só do banco local, e o repositório sincroniza o banco com a API e cuida da fila offline.
 - **Services**: fontes de dados remota (API) e local (Core Data), além de rede e snackbar. Cada uma atrás de um protocolo.
-- **Models**: structs `Sendable` com as regras de negócio puras (validação, filtros, mescla da fila).
+- **Models**: tipos `Sendable` com as regras de negócio puras (validação, mescla da fila offline). Os modelos que só uma tela usa ficam na pasta da feature.
 
 ### Navegação (Coordinator)
 
