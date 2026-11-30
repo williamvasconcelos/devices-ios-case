@@ -1,5 +1,5 @@
 --swiftversion 6.0
---exclude Packages/DevicesKit/.build,DerivedData
+--exclude Packages/DesignSystem/.build,DerivedData
 --indent 4
 --maxwidth 130
 --wraparguments before-first
@@ -8,4 +8,4 @@
 --commas inline
 --self remove
 --stripunusedargs closure-only
---disable redundantReturn,wrapMultilineStatementBraces
+--disable redundantReturn,wrapMultilineStatementBraces,swiftTestingTestCaseNames # tests keep the test_<scenario>_<expected> naming

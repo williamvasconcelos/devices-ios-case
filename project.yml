@@ -16,22 +16,20 @@ settings:
     DEAD_CODE_STRIPPING: YES
 
 packages:
-  DevicesKit:
-    path: Packages/DevicesKit
+  DesignSystem:
+    path: Packages/DesignSystem
 
 targets:
   Devices:
     type: application
     platform: iOS
     sources:
-      - App/Sources
-      - App/Resources
+      - Devices
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig
     dependencies:
-      - package: DevicesKit
-        products: [Domain, Data, Presentation, DesignSystem]
+      - package: DesignSystem
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.williamvasconcelos.devices
@@ -42,7 +40,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
     info:
-      path: App/Resources/Info.plist
+      path: Devices/Resources/Info.plist
       properties:
         CFBundleDisplayName: Dispositivos
         CFBundleDevelopmentRegion: pt-BR
@@ -63,15 +61,26 @@ targets:
         script: |
           export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
           if which swiftlint > /dev/null; then
-            swiftlint lint --quiet --config "${SRCROOT}/.swiftlint.yml" "${SRCROOT}/App" "${SRCROOT}/Packages/DevicesKit/Sources"
+            swiftlint lint --quiet --config "${SRCROOT}/.swiftlint.yml" "${SRCROOT}/Devices" "${SRCROOT}/Packages/DesignSystem/Sources"
           else
             echo "warning: SwiftLint not installed (brew install swiftlint)"
           fi
 
+  DevicesTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [DevicesTests]
+    dependencies:
+      - target: Devices
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.williamvasconcelos.devices.tests
+        GENERATE_INFOPLIST_FILE: YES
+
   DevicesUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources: [DevicesUITests]
     dependencies:
       - target: Devices
     settings:
@@ -90,7 +99,6 @@ schemes:
       coverageTargets:
         - Devices
       targets:
-        - package: DevicesKit/DomainTests
-        - package: DevicesKit/DataTests
-        - package: DevicesKit/PresentationTests
+        - name: DevicesTests
+          parallelizable: true
         - DevicesUITests

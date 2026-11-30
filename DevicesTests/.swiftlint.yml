@@ -1,0 +1,4 @@
+# Test names follow test_<scenario>_<expected result>.
+identifier_name:
+  allowed_symbols: ["_"]
+  max_length: 90

@@ -1,10 +1,10 @@
 included:
-  - App
-  - UITests
-  - Packages/DevicesKit/Sources
-  - Packages/DevicesKit/Tests
+  - Devices
+  - DevicesTests
+  - DevicesUITests
+  - Packages/DesignSystem/Sources
 excluded:
-  - Packages/DevicesKit/.build
+  - Packages/DesignSystem/.build
   - DerivedData
 
 opt_in_rules:

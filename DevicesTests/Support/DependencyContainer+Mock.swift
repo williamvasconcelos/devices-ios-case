@@ -1,0 +1,25 @@
+@testable import Devices
+
+@MainActor
+extension DependencyContainer {
+    /// A container made only of mocks.
+    static func mock(
+        repository: DeviceRepositoryMock = DeviceRepositoryMock(),
+        network: NetworkMonitorMock = NetworkMonitorMock(true),
+        snackbar: SnackbarServiceMock = SnackbarServiceMock()
+    ) -> DependencyContainer {
+        DependencyContainer(
+            deviceRepository: repository,
+            networkMonitor: network,
+            snackbar: snackbar,
+            snackbarPresenter: SnackbarService()
+        )
+    }
+}
+
+/// Creates the system under test with `container` as the source of every `@Injected` dependency.
+/// The container is task-local: it applies only inside `make`, so parallel tests never share mocks.
+@MainActor
+func withDependencies<T>(_ container: DependencyContainer, _ make: () -> T) -> T {
+    DependencyContainer.$scoped.withValue(container, operation: make)
+}

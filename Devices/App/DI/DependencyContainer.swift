@@ -1,0 +1,72 @@
+import Foundation
+import os
+
+/// Composition root: the only place that creates concrete types. Everything else asks for protocols,
+/// ViewModels through `@Injected`, lower layers (repository, services) through their initializers.
+///
+/// Which container is used:
+/// - in the app, `shared`, set once at launch (`live()`, or sample data for UI tests);
+/// - in unit tests, a container scoped to the test with `DependencyContainer.$scoped.withValue(...)`. It's a
+///   task-local value, so each test sees only its own mocks and tests can run in parallel without touching
+///   global state.
+struct DependencyContainer: Sendable {
+    var deviceRepository: any DeviceRepositoryProtocol
+    var networkMonitor: any NetworkMonitorProtocol
+    /// What ViewModels use to report results.
+    var snackbar: any SnackbarServiceProtocol
+    /// What the snackbar host on screen observes. Same object as `snackbar` in the app.
+    var snackbarPresenter: SnackbarService
+
+    @TaskLocal static var scoped: DependencyContainer?
+
+    /// Created on first use, so the app can install another container (UI tests, previews) before that.
+    @MainActor static var shared: DependencyContainer {
+        get {
+            if let installed {
+                return installed
+            }
+            let live = DependencyContainer.live()
+            installed = live
+            return live
+        }
+        set { installed = newValue }
+    }
+
+    @MainActor private static var installed: DependencyContainer?
+
+    @MainActor static var current: DependencyContainer {
+        scoped ?? shared
+    }
+}
+
+@MainActor
+extension DependencyContainer {
+    /// Production wiring: Core Data on disk, the real API (or a service that explains the missing token) and
+    /// the system network monitor.
+    static func live() -> DependencyContainer {
+        let logger = Logger(subsystem: "com.williamvasconcelos.devices", category: "DependencyContainer")
+        let service: DeviceServiceProtocol
+        do {
+            service = try DeviceService(configuration: APIConfiguration.load(from: Bundle.main.infoDictionary))
+        } catch {
+            logger.error("API not configured: \(String(describing: error)). See README → Configuração do token.")
+            service = UnconfiguredDeviceService()
+        }
+        let localStore: DeviceLocalStoreProtocol
+        do {
+            localStore = try DeviceLocalStore(storeType: .persistent)
+        } catch {
+            // Keep the app usable (online only) instead of crashing if the database can't open.
+            logger.fault("Persistent store failed to load: \(String(describing: error)). Using in-memory store.")
+            // swiftlint:disable:next force_try
+            localStore = try! DeviceLocalStore(storeType: .inMemory)
+        }
+        let snackbar = SnackbarService()
+        return DependencyContainer(
+            deviceRepository: DeviceRepository(service: service, localStore: localStore),
+            networkMonitor: NetworkMonitor(),
+            snackbar: snackbar,
+            snackbarPresenter: snackbar
+        )
+    }
+}
