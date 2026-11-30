@@ -18,6 +18,10 @@ settings:
 packages:
   DesignSystem:
     path: Packages/DesignSystem
+  # Test-only dependency: snapshot tests of the views. The app itself has no third-party code.
+  SnapshotTesting:
+    url: https://github.com/pointfreeco/swift-snapshot-testing
+    exactVersion: 1.19.7 # pinned: the .xcodeproj (and its Package.resolved) is not versioned
 
 targets:
   Devices:
@@ -69,9 +73,12 @@ targets:
   DevicesTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [DevicesTests]
+    sources:
+      - path: DevicesTests
+        excludes: ["**/__Snapshots__/**"]
     dependencies:
       - target: Devices
+      - package: SnapshotTesting
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.williamvasconcelos.devices.tests
