@@ -85,12 +85,14 @@ public final class DeviceListViewModel: ObservableObject {
         var firstRefresh: Task<Void, Never>?
         defer { firstRefresh?.cancel() }
         for await devices in repository.devicesStream() {
+            // Update the list and the "loaded" flag together, before any suspension point, so the screen never sees
+            // devices while still reporting `.loading`.
             allDevices = devices
-            pendingCount = await repository.pendingChangesCount()
             if !hasLoadedLocal {
                 hasLoadedLocal = true
                 firstRefresh = Task { await self.refresh() }
             }
+            pendingCount = await repository.pendingChangesCount()
         }
     }
 

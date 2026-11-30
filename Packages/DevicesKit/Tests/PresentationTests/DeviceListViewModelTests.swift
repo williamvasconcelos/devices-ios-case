@@ -83,7 +83,7 @@ struct DeviceListViewModelTests {
     @Test func chipsAndSearchProduceTheRightEmptyStates() async throws {
         let (viewModel, task) = started(FakeRepository(devices: [Fixture.camera]))
         defer { task.cancel() }
-        try await waitUntil { viewModel.allDevices.count == 1 }
+        try await waitUntil { viewModel.content == .devices([Fixture.camera]) } // the screen state, not just the data
 
         viewModel.filter = .favorites
         #expect(viewModel.content == .empty(.noFavorites))
