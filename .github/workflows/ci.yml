@@ -23,7 +23,8 @@ jobs:
         run: swiftformat --lint .
 
   unit-tests:
-    # ViewModels, repository, services and models. Mocks only (plus an in-memory Core Data store): no network.
+    # ViewModels, coordinator, repository, services, models and view snapshots. Mocks only (plus an in-memory
+    # Core Data store): no network.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -32,15 +33,27 @@ jobs:
       - name: Generate project
         run: xcodegen generate
       # No Secrets.xcconfig in CI: Base.xcconfig falls back to an empty token. Tests never call the real API.
-      - name: Unit tests (iOS Simulator)
+      # Snapshot references were recorded on an iPhone 17 Pro with iOS 26: use the same model and iOS major here.
+      - name: Unit and snapshot tests (iOS Simulator)
+        env:
+          TEST_RUNNER_SNAPSHOT_ARTIFACTS: ${{ github.workspace }}/snapshot-failures
+          TEST_RUNNER_SNAPSHOT_TESTING_RECORD: never
         run: |
           set -o pipefail
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for r in sorted(d, reverse=True) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')))")
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in sorted(d, reverse=True) if 'iOS-26' in r for x in d[r] if x['name'] == 'iPhone 17 Pro'))")
+          xcodebuild -version
           xcodebuild test \
             -project Devices.xcodeproj -scheme Devices \
-            -destination "platform=iOS Simulator,name=$DEVICE" \
+            -destination "id=$DEVICE_ID" \
             -only-testing:DevicesTests \
             CODE_SIGNING_ALLOWED=NO | xcbeautify
+      - name: Upload snapshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-failures
+          path: snapshot-failures
+          if-no-files-found: ignore
 
   ui-tests:
     # Full app build + XCUITest flows, with in-memory sample data (launch argument -ui-testing).
