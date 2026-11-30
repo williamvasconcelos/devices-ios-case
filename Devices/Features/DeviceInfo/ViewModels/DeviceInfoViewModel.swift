@@ -14,7 +14,7 @@ final class DeviceInfoViewModel: ObservableObject {
     }
 
     @Published private(set) var device: Device?
-    /// Becomes true if the device disappears (removed here or by a sync), so the screen can close.
+    /// Becomes true if the device disappears (removed by the user or by a sync), so the screen can close.
     @Published private(set) var wasRemoved = false
 
     let deviceID: String
@@ -59,18 +59,6 @@ final class DeviceInfoViewModel: ObservableObject {
             try await repository.setFavorite(!device.isFavorite, deviceID: device.id)
         } catch {
             snackbar.error(deviceError(error).message)
-        }
-    }
-
-    /// On success the database stream reports the removal, which sets `wasRemoved` and closes the screen.
-    func delete() async {
-        guard let device else { return }
-        do {
-            let result = try await repository.delete(device)
-            snackbar
-                .success(result == .queued ? "Removido. A remoção será enviada quando a conexão voltar." : "Dispositivo removido")
-        } catch {
-            snackbar.error("Não foi possível remover. \(deviceError(error).message)")
         }
     }
 

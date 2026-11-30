@@ -19,7 +19,7 @@ struct DevicesApp: App {
             if isRunningUnitTests {
                 Color.clear
             } else {
-                DeviceListView()
+                DevicesCoordinatorView()
             }
         }
     }

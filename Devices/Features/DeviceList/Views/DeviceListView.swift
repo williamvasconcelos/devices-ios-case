@@ -1,54 +1,29 @@
 import DesignSystem
 import SwiftUI
 
-/// Dashboard: search, filter chips and device cards. Reads only the local database through the ViewModel.
+/// Dashboard: search, filter chips and device cards. Reads only the local database through the ViewModel and
+/// reports navigation (info, actions, add) to the `DevicesCoordinator`.
 struct DeviceListView: View {
-    @StateObject private var viewModel = DeviceListViewModel()
-    @Injected(\.snackbarPresenter) private var snackbar
-    @State private var path: [String] = []
-    @State private var actionsDevice: Device?
-    @State private var pendingAction: (DeviceActionsSheetView.Action, Device)?
-    @State private var formMode: FormRoute?
-    @State private var deviceToDelete: Device?
+    @ObservedObject var viewModel: DeviceListViewModel
+    @EnvironmentObject private var coordinator: DevicesCoordinator
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        NavigationStack(path: $path) {
-            list
-                .navigationTitle("Meus dispositivos")
-                .searchable(
-                    text: $viewModel.searchText,
-                    placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Pesquisar"
-                )
-                .refreshable { await viewModel.refresh() }
-                .safeAreaInset(edge: .bottom) { addButton }
-                .navigationDestination(for: String.self) { id in
-                    DeviceInfoView(deviceID: id)
+        list
+            .navigationTitle("Meus dispositivos")
+            .searchable(
+                text: $viewModel.searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Pesquisar"
+            )
+            .refreshable { await viewModel.refresh() }
+            .safeAreaInset(edge: .bottom) { addButton }
+            .task { await viewModel.start() }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active {
+                    Task { await viewModel.refresh() }
                 }
-        }
-        .tint(Palette.primaryText)
-        .task { await viewModel.start() }
-        .onChange(of: scenePhase) { phase in
-            if phase == .active {
-                Task { await viewModel.refresh() }
             }
-        }
-        .sheet(item: $actionsDevice, onDismiss: runPendingAction) { device in
-            DeviceActionsSheetView(device: device) { action in
-                pendingAction = (action, device)
-                actionsDevice = nil
-            }
-            .selfSizingSheet()
-        }
-        .sheet(item: $formMode) { route in
-            DeviceFormView(mode: route.mode)
-        }
-        .deleteConfirmation(for: $deviceToDelete) { device in
-            Task { await viewModel.delete(device) }
-        }
-        // One host for the whole stack (pushed screens included). On the list it sits above the "Adicionar" button.
-        .snackbarHost(snackbar, bottomPadding: path.isEmpty ? 64 : Spacing.s)
     }
 
     // MARK: - Content
@@ -62,15 +37,15 @@ struct DeviceListView: View {
 
             if case let .devices(devices) = viewModel.content {
                 ForEach(devices) { device in
-                    DeviceRowView(device: device) { actionsDevice = device }
+                    DeviceRowView(device: device) { coordinator.showActions(for: device) }
                         .contentShape(Rectangle())
-                        .onTapGesture { path.append(device.id) }
-                        .accessibilityAction(named: "Ver informações") { path.append(device.id) }
+                        .onTapGesture { coordinator.showInfo(deviceID: device.id) }
+                        .accessibilityAction(named: "Ver informações") { coordinator.showInfo(deviceID: device.id) }
                         .listRowInsets(EdgeInsets(top: Spacing.xs, leading: Spacing.l, bottom: Spacing.xs, trailing: Spacing.l))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { deviceToDelete = device } label: {
+                            Button(role: .destructive) { coordinator.requestDelete(device) } label: {
                                 Label("Remover", systemImage: "trash")
                             }
                         }
@@ -143,7 +118,7 @@ struct DeviceListView: View {
                 title: "Nenhum dispositivo",
                 message: "Adicione uma câmera ou central de alarme para começar.",
                 actionTitle: "Adicionar dispositivo"
-            ) { formMode = FormRoute(mode: .create) }
+            ) { coordinator.showCreateForm() }
         case .empty(.noFavorites):
             StateView(
                 systemImage: "star",
@@ -167,7 +142,7 @@ struct DeviceListView: View {
     }
 
     private var addButton: some View {
-        Button { formMode = FormRoute(mode: .create) } label: {
+        Button { coordinator.showCreateForm() } label: {
             Label("Adicionar", systemImage: "plus")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.textPrimary)
@@ -180,34 +155,15 @@ struct DeviceListView: View {
         .background(Palette.background.opacity(0.95))
         .accessibilityIdentifier("add-device")
     }
-
-    // MARK: - Actions
-
-    /// Runs after the actions sheet is fully gone, so the next sheet/alert/push doesn't collide with it.
-    private func runPendingAction() {
-        guard let (action, device) = pendingAction else { return }
-        pendingAction = nil
-        switch action {
-        case .info: path.append(device.id)
-        case .edit: formMode = FormRoute(mode: .edit(device))
-        case .toggleFavorite: Task { await viewModel.toggleFavorite(device) }
-        case .delete: deviceToDelete = device
-        }
-    }
-}
-
-struct FormRoute: Identifiable {
-    let id = UUID()
-    let mode: DeviceFormViewModel.Mode
 }
 
 #if DEBUG
-    #Preview("Lista") { PreviewWithDependencies(.preview()) { DeviceListView() } }
-    #Preview("Vazia") { PreviewWithDependencies(.preview(devices: [])) { DeviceListView() } }
-    #Preview("Erro") { PreviewWithDependencies(.preview(devices: [], remoteError: .offline)) { DeviceListView() } }
+    #Preview("Lista") { PreviewWithDependencies(.preview()) { DevicesCoordinatorView() } }
+    #Preview("Vazia") { PreviewWithDependencies(.preview(devices: [])) { DevicesCoordinatorView() } }
+    #Preview("Erro") { PreviewWithDependencies(.preview(devices: [], remoteError: .offline)) { DevicesCoordinatorView() } }
     #Preview("Escuro, texto grande") {
         PreviewWithDependencies(.preview()) {
-            DeviceListView()
+            DevicesCoordinatorView()
                 .preferredColorScheme(.dark)
                 .dynamicTypeSize(.accessibility2)
         }

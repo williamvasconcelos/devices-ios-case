@@ -63,17 +63,6 @@ struct DeviceInfoViewModelTests {
         #expect(snackbar.messages == [.error("Não foi possível acessar os dados salvos no aparelho.")])
     }
 
-    @Test func test_delete_reportsResult() async {
-        repository.emissions = [[Fixture.camera]]
-        let sut = makeSUT(deviceID: "v1")
-        await sut.start()
-
-        await sut.delete()
-
-        #expect(repository.calls == [.delete(id: "v1")])
-        #expect(snackbar.messages == [.success("Dispositivo removido")])
-    }
-
     @Test func test_didCopy_confirmsWhatWasCopied() async {
         repository.emissions = [[Fixture.camera]]
         let sut = makeSUT(deviceID: "v1")

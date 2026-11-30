@@ -3,11 +3,10 @@ import SwiftUI
 import UIKit
 
 /// "Informações": device data with copy buttons. Follows the database, so edits and favorite changes show live.
+/// Editing and removal go through the `DevicesCoordinator`.
 struct DeviceInfoView: View {
     @StateObject private var viewModel: DeviceInfoViewModel
-    @State private var isEditing = false
-    @State private var deviceToDelete: Device?
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var coordinator: DevicesCoordinator
 
     init(deviceID: String) {
         _viewModel = StateObject(wrappedValue: DeviceInfoViewModel(deviceID: deviceID))
@@ -26,7 +25,7 @@ struct DeviceInfoView: View {
         .task { await viewModel.start() }
         .onChange(of: viewModel.wasRemoved) { removed in
             if removed {
-                dismiss()
+                coordinator.deviceWasRemoved(deviceID: viewModel.deviceID)
             }
         }
     }
@@ -40,7 +39,7 @@ struct DeviceInfoView: View {
                 }
             }
             Section {
-                Button(role: .destructive) { deviceToDelete = device } label: {
+                Button(role: .destructive) { coordinator.requestDelete(device) } label: {
                     Label("Remover dispositivo", systemImage: "trash")
                 }
                 .foregroundStyle(Palette.error)
@@ -53,14 +52,8 @@ struct DeviceInfoView: View {
                     Image(systemName: device.isFavorite ? "star.fill" : "star")
                 }
                 .accessibilityLabel(device.isFavorite ? "Desmarcar favorito" : "Marcar favorito")
-                Button("Editar") { isEditing = true }
+                Button("Editar") { coordinator.showEditForm(for: device) }
             }
-        }
-        .sheet(isPresented: $isEditing) {
-            DeviceFormView(mode: .edit(device))
-        }
-        .deleteConfirmation(for: $deviceToDelete) { _ in
-            Task { await viewModel.delete() }
         }
     }
 
@@ -106,6 +99,9 @@ struct DeviceInfoView: View {
 
 #if DEBUG
     #Preview("Câmera") {
-        PreviewWithDependencies(.preview()) { NavigationStack { DeviceInfoView(deviceID: "v1") } }
+        PreviewWithDependencies(.preview()) {
+            NavigationStack { DeviceInfoView(deviceID: "v1") }
+                .environmentObject(DevicesCoordinator())
+        }
     }
 #endif
