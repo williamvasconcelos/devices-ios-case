@@ -1,5 +1,7 @@
 # Dispositivos — case técnico iOS
 
+[![CI](https://github.com/williamvasconcelos/devices-ios-case/actions/workflows/ci.yml/badge.svg)](https://github.com/williamvasconcelos/devices-ios-case/actions/workflows/ci.yml)
+
 App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e remover dispositivos de vídeo e alarme, com favoritos locais e banco local como fonte única de verdade. Funciona offline: as alterações entram numa fila e são enviadas quando a conexão volta.
 
 | Lista | Ações | Validação | Informações |
@@ -192,7 +194,6 @@ Notas da análise da API e do protótipo: [docs/discovery.md](docs/discovery.md)
 ## Pendências e melhorias
 
 **Pendente / limitações conhecidas**
-- O CI no GitHub Actions está configurado (lint, testes do pacote, build e testes no simulador), mas ainda não rodou: o GitHub não inicia os jobs porque a conta está bloqueada por uma pendência de cobrança ("your account is locked due to a billing issue"). Não é um problema do workflow. Lint e todos os testes passam localmente.
 - Se a fila offline já tem alguma operação (por exemplo, depois de um erro 5xx), novas escritas feitas com conexão também entram na fila e só são enviadas no próximo *pull to refresh*, na volta do app para o primeiro plano ou na próxima reconexão. Enviá-las sozinhas em segundo plano exigiria um canal para avisar a tela sobre recusas, e preferi não descartar mudanças sem avisar o usuário.
 - A senha dos dispositivos é guardada em texto no Core Data, como a API devolve. Num produto real ela iria para o Keychain ou nem seria armazenada.
 - Se a tela de Informações de um dispositivo criado offline estiver aberta no momento em que ele é sincronizado, ela fecha, porque o id muda.
