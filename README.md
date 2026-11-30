@@ -17,7 +17,7 @@ App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e rem
 - Fila offline para criar, editar e remover, com mescla por dispositivo, troca de id temporário e tratamento das corridas.
 - MVVM organizado por feature (`View` + `ViewModel` lado a lado), injeção de dependência com `@Injected` e Swift 6 com concorrência estrita.
 - Navegação centralizada num Coordinator (`DevicesCoordinator`): as telas só informam a intenção do usuário.
-- 167 casos de teste de unidade e integração, determinísticos (mocks por protocolo, sem `sleep` nem espera), 7 testes de UI e testes de contrato opcionais contra a API real, que revelaram limites que a documentação da API não traz.
+- 167 casos de teste de unidade e integração, determinísticos (mocks por protocolo, sem `sleep` nem espera), 43 testes de snapshot das Views (claro, escuro e fonte grande), 7 testes de UI e testes de contrato opcionais contra a API real, que revelaram limites que a documentação da API não traz.
 - Acessibilidade: contraste AA, Dynamic Type, VoiceOver e áreas de toque de 44 pt.
 
 ## Requisitos
@@ -72,6 +72,7 @@ TEST_RUNNER_LIVE_API_TOKEN=<token> xcodebuild test -project Devices.xcodeproj -s
 | `Features/` | ViewModels: estados das telas, mensagens, validação por campo, fila offline e reconexão | Mocks do repositório, da rede e da snackbar |
 | `Repositories/` | Sync, favoritos preservados, fila offline, troca de id temporário, corridas | `DeviceServiceMock` + Core Data real em memória (`/dev/null`) |
 | `Services/` | Mapeamento da API e dos erros (com as respostas reais), Core Data, snackbar | `HTTPClientMock`, Core Data em memória, `ClockMock` |
+| `Snapshots/` | Aparência do card, da bottom sheet, dos estados vazio/erro, da snackbar e dos campos do formulário (vazios, com erros, editando) | swift-snapshot-testing, imagens de referência em `__Snapshots__/` |
 | `Models/` | Validação (incluindo os limites descobertos na API), MAC, filtros, mescla da fila | Testes puros |
 | `Coordinators/` | Rotas: push, sheets, ações da bottom sheet só depois que ela fecha, confirmação de remoção | Mocks do repositório e da snackbar |
 | `DevicesUITests/` | Listar, validar, criar, favoritar, remover com confirmação (pela lista e pela tela de Informações), editar a partir de Informações e criar offline | XCUITest com um "servidor" em memória (`-ui-testing`) |
@@ -85,6 +86,15 @@ TEST_RUNNER_LIVE_API_TOKEN=<token> xcodebuild test -project Devices.xcodeproj -s
 - **Nomes no formato `test_<cenário>_<resultado esperado>`**, com o corpo em *given / when / then*.
 
 Verificação: a suíte de unidade rodou 20 vezes seguidas, em paralelo (3.340 execuções), sem nenhuma falha.
+
+**Testes de snapshot.** Cada componente é comparado com uma imagem de referência em três aparências: claro, escuro e fonte de acessibilidade. As imagens foram gravadas num iPhone 17 Pro com iOS 26, e o CI usa o mesmo modelo e a mesma versão principal do iOS. Para que o resultado não dependa da máquina:
+- **largura, escala e aparência são fixas**, e a imagem é renderizada fora da tela, sem animações;
+- **controles do sistema ficam de fora** (barra de navegação, botões da toolbar e o seletor Alarme/Vídeo), porque o desenho deles muda entre versões do iOS. Testei: as mesmas telas com esses controles falhavam ao comparar o iOS 26.0 com o 26.3;
+- **pequenas diferenças de suavização** entre versões menores do iOS são absorvidas por uma tolerância (`perceptualPrecision: 0.98`). Mudanças de layout não são.
+
+Verificação: os 43 snapshots passaram 3 vezes seguidas no iOS 26.3, junto com a suíte de unidade inteira, e também no iOS 26.0.
+
+Para gravar de novo depois de uma mudança visual intencional, apague a imagem (ou rode com `SNAPSHOT_TESTING_RECORD=all`) e revise o PNG novo no diff. Se um snapshot falhar no CI, as imagens de diferença ficam no artefato `snapshot-failures`.
 
 A única espera que sobrou está nos testes de integração com o Core Data, que precisam aguardar a notificação de `save` vinda de outra fila. Ali o valor chega assim que a gravação termina, e o timeout serve só como proteção contra travamento.
 
@@ -181,7 +191,7 @@ final class DeviceListViewModel: ObservableObject {
 
 ### Bibliotecas e ferramentas
 
-O app **não usa bibliotecas de terceiros**. Tudo é da Apple:
+O app **não usa bibliotecas de terceiros**. Tudo é da Apple. A única dependência externa é de teste ([swift-snapshot-testing](https://github.com/pointfreeco/swift-snapshot-testing), da Point-Free, com versão fixa), e ela não vai para o app.
 
 | Uso | Framework |
 |---|---|
@@ -190,7 +200,7 @@ O app **não usa bibliotecas de terceiros**. Tudo é da Apple:
 | Rede | URLSession (async/await) |
 | Conectividade | Network (`NWPathMonitor`) |
 | Logs | os (`Logger`) |
-| Testes | Swift Testing (unidade e integração) e XCTest/XCUITest (UI) |
+| Testes | Swift Testing (unidade, integração e snapshot) e XCTest/XCUITest (UI) |
 
 Ferramentas de desenvolvimento: XcodeGen (gera o `.xcodeproj`), SwiftLint e SwiftFormat (qualidade de código) e GitHub Actions (CI).
 
@@ -277,6 +287,7 @@ Objetos do Core Data nunca saem do contexto em que foram criados. As escritas pa
 | MVVM por feature num único target, DesignSystem como módulo separado | Quem abre o projeto encontra cada tela com sua View e seu ViewModel, e as camadas ficam visíveis nas pastas | As fronteiras entre camadas são convenção (pastas e protocolos), não garantidas pelo compilador como seriam em módulos separados |
 | Coordinator para a navegação | As telas não se conhecem; rotas testáveis sem UI; a lógica que antes estava espalhada (pilha, sheets, ação pendente da bottom sheet, alerta) fica num lugar só | Uma camada a mais para um app de 3 telas |
 | DI com `@Injected` + container próprio | Sem bibliotecas; dependências trocáveis por mocks; container *task-local* nos testes | Uma dependência não registrada só aparece em execução, não na compilação (mitigado: o container tem todos os campos obrigatórios) |
+| Snapshots só de componentes, sem controles do sistema | Imagens estáveis entre versões do iOS (testado no 26.0 e no 26.3) | Barra de navegação e seletor de tipo não são comparados por imagem; os testes de UI cobrem o funcionamento deles |
 | Testes de unidade no simulador | Tudo num target só, com Swift Testing em paralelo | Mais lentos que testes no macOS (~2 min no CI) |
 | Swift 6 + concorrência estrita | Erros de concorrência viram erros de compilação | Exige cuidado com Core Data (objetos não-`Sendable`) |
 | Exceção de ATS só para o host da API | A API do case é HTTP puro | Tráfego sem TLS; em produção seria HTTPS |
@@ -301,6 +312,6 @@ Notas da análise da API e do protótipo: [docs/discovery.md](docs/discovery.md)
 **O que eu faria com mais tempo**
 - Versionar o modelo do Core Data (`.xcdatamodeld` com migrações leves) antes da primeira versão publicada.
 - Mover a sincronização para `BGAppRefreshTask`, para enviar a fila mesmo com o app em segundo plano.
-- Testes de snapshot das telas, em claro e escuro, com o maior tamanho de fonte.
+- Snapshots também das telas inteiras, com barra de navegação: exigiria fixar exatamente a mesma versão do iOS no CI e na máquina de quem grava as imagens.
 - Telemetria de erros de sync, para descobrir recusas que hoje só o usuário vê.
 - Paginação e busca no servidor, caso a lista cresça muito.
