@@ -19,9 +19,7 @@ struct DeviceFormView: View {
                     if viewModel.canChangeKind {
                         kindPicker
                     }
-                    ForEach(viewModel.fields, id: \.self) { field in
-                        input(for: field)
-                    }
+                    DeviceFormFieldsView(viewModel: viewModel, focus: $focus, onSubmitLast: save)
                 }
                 .padding(Spacing.l)
                 .animation(.default, value: viewModel.kind)
@@ -65,41 +63,6 @@ struct DeviceFormView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("kind-picker")
         }
-    }
-
-    @ViewBuilder private func input(for field: DeviceField) -> some View {
-        let isLast = field == viewModel.fields.last
-        let textField = switch field {
-        case .name: OutlinedTextField("Nome", text: $viewModel.name, error: viewModel.errors[.name])
-        case .serial: OutlinedTextField("Número de série", text: $viewModel.serial, error: viewModel.errors[.serial])
-        case .username: OutlinedTextField("Usuário", text: $viewModel.username, error: viewModel.errors[.username])
-        case .macAddress: OutlinedTextField("MAC Address", text: $viewModel.macAddress, error: viewModel.errors[.macAddress])
-        case .password: OutlinedTextField("Senha", text: $viewModel.password, error: viewModel.errors[.password], isSecure: true)
-        }
-        textField
-            .focused($focus, equals: field)
-            .submitLabel(isLast ? .done : .next)
-            .onSubmit { isLast ? save() : focusNext(after: field) }
-            .textInputAutocapitalization(field == .name ? .sentences : field == .serial || field == .macAddress ? .characters :
-                .never)
-            .autocorrectionDisabled(field != .name)
-            .keyboardType(keyboard(for: field))
-            .textContentType(field == .username ? .username : field == .password ? .password : nil)
-            .accessibilityIdentifier("field-\(field.rawValue)")
-    }
-
-    private func keyboard(for field: DeviceField) -> UIKeyboardType {
-        switch field {
-        case .password where viewModel.kind == .alarm: .numberPad // 4 or 6 digits
-        case .serial, .macAddress, .username, .password: .asciiCapable
-        case .name: .default
-        }
-    }
-
-    private func focusNext(after field: DeviceField) {
-        let fields = viewModel.fields
-        guard let index = fields.firstIndex(of: field), index + 1 < fields.count else { return }
-        focus = fields[index + 1]
     }
 
     private func save() {
