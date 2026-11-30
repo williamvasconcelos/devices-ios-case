@@ -16,7 +16,8 @@ App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e rem
 - Banco local (Core Data) como fonte única de verdade, observado por `AsyncStream`. Os favoritos ficam numa entidade separada que a sincronização nunca toca.
 - Fila offline para criar, editar e remover, com mescla por dispositivo, troca de id temporário e tratamento das corridas.
 - MVVM organizado por feature (`View` + `ViewModel` lado a lado), injeção de dependência com `@Injected` e Swift 6 com concorrência estrita.
-- 156 casos de teste de unidade e integração, determinísticos (mocks por protocolo, sem `sleep` nem espera), 6 testes de UI e testes de contrato opcionais contra a API real, que revelaram limites que a documentação da API não traz.
+- Navegação centralizada num Coordinator (`DevicesCoordinator`): as telas só informam a intenção do usuário.
+- 167 casos de teste de unidade e integração, determinísticos (mocks por protocolo, sem `sleep` nem espera), 7 testes de UI e testes de contrato opcionais contra a API real, que revelaram limites que a documentação da API não traz.
 - Acessibilidade: contraste AA, Dynamic Type, VoiceOver e áreas de toque de 44 pt.
 
 ## Requisitos
@@ -72,7 +73,8 @@ TEST_RUNNER_LIVE_API_TOKEN=<token> xcodebuild test -project Devices.xcodeproj -s
 | `Repositories/` | Sync, favoritos preservados, fila offline, troca de id temporário, corridas | `DeviceServiceMock` + Core Data real em memória (`/dev/null`) |
 | `Services/` | Mapeamento da API e dos erros (com as respostas reais), Core Data, snackbar | `HTTPClientMock`, Core Data em memória, `ClockMock` |
 | `Models/` | Validação (incluindo os limites descobertos na API), MAC, filtros, mescla da fila | Testes puros |
-| `DevicesUITests/` | Listar, validar, criar, favoritar, remover com confirmação e criar offline | XCUITest com um "servidor" em memória (`-ui-testing`) |
+| `Coordinators/` | Rotas: push, sheets, ações da bottom sheet só depois que ela fecha, confirmação de remoção | Mocks do repositório e da snackbar |
+| `DevicesUITests/` | Listar, validar, criar, favoritar, remover com confirmação (pela lista e pela tela de Informações), editar a partir de Informações e criar offline | XCUITest com um "servidor" em memória (`-ui-testing`) |
 | `Services/LiveAPITests` | CRUD completo, 409, 404, formato do 400 e limites de tamanho | API real, opcional |
 
 **Testes determinísticos.** Toda dependência é um protocolo, e cada teste usa um mock com respostas fixas (`DevicesTests/Mocks/`):
@@ -82,7 +84,7 @@ TEST_RUNNER_LIVE_API_TOKEN=<token> xcodebuild test -project Devices.xcodeproj -s
 - **Sem estado global.** O container dos testes é *task-local* (`DependencyContainer.$scoped`), então cada teste vê só os próprios mocks e os testes rodam em paralelo.
 - **Nomes no formato `test_<cenário>_<resultado esperado>`**, com o corpo em *given / when / then*.
 
-Verificação: a suíte de unidade rodou 20 vezes seguidas, em paralelo (3.120 execuções), sem nenhuma falha.
+Verificação: a suíte de unidade rodou 20 vezes seguidas, em paralelo (3.340 execuções), sem nenhuma falha.
 
 A única espera que sobrou está nos testes de integração com o Core Data, que precisam aguardar a notificação de `save` vinda de outra fila. Ali o valor chega assim que a gravação termina, e o timeout serve só como proteção contra travamento.
 
@@ -106,6 +108,7 @@ Devices/
 ├── App/
 │   ├── DevicesApp.swift
 │   └── DI/                      DependencyContainer, @Injected, container de exemplo (previews e testes de UI)
+├── Coordinators/                DevicesCoordinator (rotas) e DevicesCoordinatorView (NavigationStack, sheets, alerta)
 ├── Features/                    uma pasta por tela
 │   ├── DeviceList/
 │   │   ├── Views/               DeviceListView, DeviceRowView, DeviceActionsSheetView
@@ -137,11 +140,27 @@ View ──▶ ViewModel ──▶ Repository ──▶ Service (API)
                                  └──▶ LocalStore (Core Data) ──▶ AsyncStream ──▶ ViewModel ──▶ View
 ```
 
-- **View**: SwiftUI, só desenha o estado e repassa ações. Cria o seu ViewModel com `@StateObject`.
+- **Coordinator**: decide para onde cada ação do usuário leva (empilhar uma tela, abrir uma sheet, pedir confirmação).
+- **View**: SwiftUI, só desenha o estado e repassa ações. Ações de dados vão para o ViewModel, e ações de navegação vão para o Coordinator.
 - **ViewModel**: `final class … : ObservableObject` com `@Published`. Guarda o estado da tela, formata textos e chama o repositório. Não importa SwiftUI.
 - **Repository**: decide de onde vêm os dados. A tela lê só do banco local, e o repositório sincroniza o banco com a API e cuida da fila offline.
 - **Services**: fontes de dados remota (API) e local (Core Data), além de rede e snackbar. Cada uma atrás de um protocolo.
 - **Models**: structs `Sendable` com as regras de negócio puras (validação, filtros, mescla da fila).
+
+### Navegação (Coordinator)
+
+Nenhuma tela conhece outra. As Views avisam o `DevicesCoordinator` do que o usuário quer (`showInfo`, `showEditForm`, `requestDelete`…), e ele altera o estado de navegação:
+
+| Estado | O que representa |
+|---|---|
+| `path: [Route]` | telas empilhadas no `NavigationStack` (`.info(deviceID:)`) |
+| `sheet: Sheet?` | modal aberto: `.actions(device)` (bottom sheet) ou `.form(mode)` |
+| `deviceToDelete: Device?` | alerta "Remover dispositivo?" aguardando confirmação |
+
+- **Ponto de montagem.** A `DevicesCoordinatorView` é a raiz do app: ela monta o `NavigationStack`, as sheets e o alerta a partir desse estado e entrega o Coordinator às telas pelo `environmentObject`.
+- **Ordem das ações da bottom sheet.** Uma ação escolhida na bottom sheet (Informações, Editar, Remover) só é executada depois que a sheet termina de fechar, porque o SwiftUI ignora uma nova apresentação enquanto outra está fechando.
+- **Testes sem SwiftUI.** O Coordinator é um `ObservableObject` comum, então as regras de navegação são testadas sem interface (`DevicesCoordinatorTests`).
+- **ViewModels.** O Coordinator cria o ViewModel da lista, para executar as ações que vêm do fluxo (favoritar pela bottom sheet, remover depois da confirmação). Os ViewModels não sabem nada de navegação.
 
 ### Injeção de dependência
 
@@ -256,6 +275,7 @@ Objetos do Core Data nunca saem do contexto em que foram criados. As escritas pa
 | iOS + SwiftUI, alvo iOS 16 | Exigido pelo case | Sem SwiftData e `@Observable` (iOS 17) → `ObservableObject` + Core Data |
 | XcodeGen | O `.xcodeproj` não vai para o Git: sem conflitos de merge, projeto descrito em YAML legível | Um passo a mais para rodar (`xcodegen generate`) |
 | MVVM por feature num único target, DesignSystem como módulo separado | Quem abre o projeto encontra cada tela com sua View e seu ViewModel, e as camadas ficam visíveis nas pastas | As fronteiras entre camadas são convenção (pastas e protocolos), não garantidas pelo compilador como seriam em módulos separados |
+| Coordinator para a navegação | As telas não se conhecem; rotas testáveis sem UI; a lógica que antes estava espalhada (pilha, sheets, ação pendente da bottom sheet, alerta) fica num lugar só | Uma camada a mais para um app de 3 telas |
 | DI com `@Injected` + container próprio | Sem bibliotecas; dependências trocáveis por mocks; container *task-local* nos testes | Uma dependência não registrada só aparece em execução, não na compilação (mitigado: o container tem todos os campos obrigatórios) |
 | Testes de unidade no simulador | Tudo num target só, com Swift Testing em paralelo | Mais lentos que testes no macOS (~2 min no CI) |
 | Swift 6 + concorrência estrita | Erros de concorrência viram erros de compilação | Exige cuidado com Core Data (objetos não-`Sendable`) |
