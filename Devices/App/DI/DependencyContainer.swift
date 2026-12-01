@@ -25,6 +25,12 @@ struct DependencyContainer: Sendable {
             if let installed {
                 return installed
             }
+            // A unit test reached this point without its own container. Building the real app here would quietly
+            // use the database on disk and the real API (with the developer's token), so stop right away instead.
+            precondition(
+                !ProcessInfo.processInfo.isRunningUnitTests,
+                "No dependency container in this test: create the subject inside withDependencies(.mock(...)) { ... }"
+            )
             let live = DependencyContainer.live()
             installed = live
             return live
@@ -44,20 +50,20 @@ extension DependencyContainer {
     /// Production wiring: Core Data on disk, the real API (or a service that explains the missing token) and
     /// the system network monitor.
     static func live() -> DependencyContainer {
-        let logger = Logger(subsystem: "com.williamvasconcelos.devices", category: "DependencyContainer")
         let service: DeviceServiceProtocol
         do {
             service = try DeviceService(configuration: APIConfiguration.load(from: Bundle.main.infoDictionary))
         } catch {
-            logger.error("API not configured: \(String(describing: error)). See README → Configuração do token.")
+            Logger.app.error("API not configured: \(String(describing: error), privacy: .public). See README.")
             service = UnconfiguredDeviceService()
         }
         let localStore: DeviceLocalStoreProtocol
         do {
             localStore = try DeviceLocalStore(storeType: .persistent)
         } catch {
-            // Keep the app usable (online only) instead of crashing if the database can't open.
-            logger.fault("Persistent store failed to load: \(String(describing: error)). Using in-memory store.")
+            // Keep the app usable (online only) instead of crashing.
+            Logger.app.fault("Persistent store failed to load: \(String(describing: error), privacy: .public)")
+            // An in-memory store only fails if the model itself is broken: nothing sensible is left to do then.
             // swiftlint:disable:next force_try
             localStore = try! DeviceLocalStore(storeType: .inMemory)
         }

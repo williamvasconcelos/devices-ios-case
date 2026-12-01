@@ -1,15 +1,14 @@
 @testable import Devices
-import Foundation
+import os
 
 /// Predictable ids: "id-1", "id-2", ...
-final class IDGeneratorMock: IDGeneratorProtocol, @unchecked Sendable {
-    private let lock = NSLock()
-    private var counter = 0
+final class IDGeneratorMock: IDGeneratorProtocol {
+    private let counter = OSAllocatedUnfairLock(initialState: 0)
 
     func makeID() -> String {
-        lock.withLock {
-            counter += 1
-            return "id-\(counter)"
+        counter.withLock {
+            $0 += 1
+            return "id-\($0)"
         }
     }
 }
