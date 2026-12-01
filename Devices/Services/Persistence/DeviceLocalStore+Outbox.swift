@@ -40,6 +40,17 @@ extension DeviceLocalStore {
         }
     }
 
+    /// Saves the attempt bookkeeping of a change that failed to send (`failedAttempts`, `mayHaveBeenApplied`),
+    /// unless the user changed it meanwhile (different revision): new data starts over.
+    func recordFailedAttempt(_ operation: PendingOperation) async throws {
+        try await write { context in
+            guard let record = try Self.operationRecord(deviceID: operation.deviceID, in: context),
+                  Self.makeOperation(record)?.revision == operation.revision else { return }
+            record.setValue(Int64(operation.failedAttempts), forKey: PendingOperationRecordKeys.failedAttempts)
+            record.setValue(operation.mayHaveBeenApplied, forKey: PendingOperationRecordKeys.mayHaveBeenApplied)
+        }
+    }
+
     /// Drops an operation the server refused for good.
     func discardOperation(deviceID: String) async throws {
         try await write { context in
@@ -82,6 +93,8 @@ extension DeviceLocalStore {
                     var update = pending
                     update.deviceID = created.id
                     update.action = .update(draft)
+                    update.failedAttempts = 0 // the create went through: the update starts fresh
+                    update.mayHaveBeenApplied = false
                     Self.applyOperation(update, to: operation)
                 }
             }
@@ -110,6 +123,8 @@ extension DeviceLocalStore {
         record.setValue(operation.deviceID, forKey: Key.deviceID)
         record.setValue(operation.createdAt, forKey: Key.createdAt)
         record.setValue(Int64(operation.revision), forKey: Key.revision)
+        record.setValue(Int64(operation.failedAttempts), forKey: Key.failedAttempts)
+        record.setValue(operation.mayHaveBeenApplied, forKey: Key.mayHaveBeenApplied)
         for key in [Key.name, Key.serial, Key.username, Key.password, Key.macAddress] {
             record.setValue(nil, forKey: key)
         }
@@ -163,7 +178,9 @@ extension DeviceLocalStore {
             deviceID: deviceID,
             action: action,
             createdAt: record.value(forKey: Key.createdAt) as? Date ?? .distantPast,
-            revision: Int(record.value(forKey: Key.revision) as? Int64 ?? 0)
+            revision: Int(record.value(forKey: Key.revision) as? Int64 ?? 0),
+            failedAttempts: Int(record.value(forKey: Key.failedAttempts) as? Int64 ?? 0),
+            mayHaveBeenApplied: record.value(forKey: Key.mayHaveBeenApplied) as? Bool ?? false
         )
     }
 }

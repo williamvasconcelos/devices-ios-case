@@ -115,4 +115,20 @@ struct OutboxStoreTests {
         #expect(try await store.pendingOperations().isEmpty)
         #expect(try await store.device(id: "v1") == Fixture.camera)
     }
+
+    @Test func test_recordFailedAttemptSavesTheBookkeepingOfTheSameRevisionOnly() async throws {
+        try await store.enqueue(PendingOperation(deviceID: "local-1", action: .create(Fixture.videoDraft)))
+        var failed = try #require(try await store.pendingOperations().first)
+        failed.failedAttempts = 2
+        failed.mayHaveBeenApplied = true
+
+        try await store.recordFailedAttempt(failed)
+        #expect(try await store.pendingOperations() == [failed])
+
+        try await store.enqueue(PendingOperation(deviceID: "local-1", action: .update(Fixture.videoDraft))) // edited
+        var stale = failed
+        stale.failedAttempts = 3
+        try await store.recordFailedAttempt(stale) // the attempt was for the previous revision
+        #expect(try await store.pendingOperations().first?.failedAttempts == 0) // the edit starts over
+    }
 }

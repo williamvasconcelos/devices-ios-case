@@ -41,6 +41,17 @@ struct PendingOperationTests {
         #expect(PendingOperation.merge(operation(.update(draftA)), with: later)?.createdAt == date)
     }
 
+    @Test func test_newDataStartsWithNoFailedAttemptsButKeepsTheTimeoutNote() {
+        let failing = PendingOperation(
+            deviceID: "d1", action: .create(draftA), createdAt: date, failedAttempts: 3, mayHaveBeenApplied: true
+        )
+
+        let merged = PendingOperation.merge(failing, with: operation(.update(draftB)))
+
+        #expect(merged?.failedAttempts == 0)
+        #expect(merged?.mayHaveBeenApplied == true) // the earlier attempt may still be on the server
+    }
+
     @Test(arguments: [DeviceError.offline, .timeout, .server(statusCode: 503), .unauthorized])
     func test_transientErrorsKeepTheOperation(error: DeviceError) {
         #expect(error.isTransient)

@@ -1,4 +1,5 @@
 import CoreData
+import os
 
 /// Core Data implementation of `DeviceLocalStoreProtocol`.
 ///
@@ -9,26 +10,33 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
     private let container: NSPersistentContainer
     private let writeContext: NSManagedObjectContext
 
-    init(storeType: DeviceStoreType = .persistent) throws {
-        container = NSPersistentContainer(name: "Devices", managedObjectModel: DeviceStoreModel.shared)
+    /// - Parameter url: where the SQLite file lives (`.persistent` only). Tests pass a temporary file.
+    init(storeType: DeviceStoreType = .persistent, url: URL = DeviceLocalStore.defaultURL) throws {
+        container = NSPersistentContainer(name: DeviceStoreModel.name, managedObjectModel: DeviceStoreModel.shared)
         let description = NSPersistentStoreDescription()
         description.type = NSSQLiteStoreType
         switch storeType {
         case .persistent:
-            description.url = NSPersistentContainer.defaultDirectoryURL().appending(path: "Devices.sqlite")
+            description.url = url
+            // Encrypted while the device is locked, except while the app keeps the file open. Device passwords
+            // are stored here (the API returns them in plain text), so the file must not be readable at rest.
+            description.setOption(
+                FileProtectionType.completeUnlessOpen as NSObject, forKey: NSPersistentStoreFileProtectionKey
+            )
         case .inMemory:
             description.url = URL(fileURLWithPath: "/dev/null")
         }
+        // Stores created by an older app version are migrated to the current model version on open.
+        description.shouldMigrateStoreAutomatically = true
+        description.shouldInferMappingModelAutomatically = true
         description.shouldAddStoreAsynchronously = false
         container.persistentStoreDescriptions = [description]
 
         var loadError = Self.load(container)
-        if let error = loadError as NSError?, Self.isIncompatibleSchema(error), storeType == .persistent,
-           let url = description.url {
-            // The schema is built in code without versions, so an older store can't be migrated. The server is the
-            // source of truth for devices, so the store is rebuilt and refilled on the next sync. Favorites and
-            // unsent offline changes from the old schema are lost — acceptable before the first release
-            // (see README → Pendências).
+        if let error = loadError as NSError?, Self.isIncompatibleSchema(error), storeType == .persistent {
+            // Last resort, for a store no model version can open (a version was deleted, or a change that needs a
+            // custom mapping). Devices come back on the next sync; favorites and unsent changes are lost.
+            Logger.persistence.fault("Store could not be migrated, rebuilding it: \(String(describing: error), privacy: .public)")
             try container.persistentStoreCoordinator.destroyPersistentStore(at: url, type: .sqlite)
             loadError = Self.load(container)
         }
@@ -38,6 +46,10 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
 
         writeContext = container.newBackgroundContext()
         writeContext.mergePolicy = NSMergePolicy(merge: .mergeByPropertyObjectTrumpMergePolicyType)
+    }
+
+    static var defaultURL: URL {
+        NSPersistentContainer.defaultDirectoryURL().appending(path: "Devices.sqlite")
     }
 
     /// Only a schema mismatch justifies rebuilding the store. Other errors (disk full, file protection while the
@@ -77,8 +89,11 @@ final class DeviceLocalStore: DeviceLocalStoreProtocol, @unchecked Sendable {
             let task = Task { [weak self] in
                 for await _ in triggers {
                     guard let self, !Task.isCancelled else { break }
-                    if let devices = try? await fetchDevices() {
-                        continuation.yield(devices)
+                    do {
+                        try await continuation.yield(fetchDevices())
+                    } catch {
+                        // The screen keeps the last list; the next save triggers another read.
+                        Logger.persistence.error("Reading the devices failed: \(String(describing: error), privacy: .public)")
                     }
                 }
                 continuation.finish()

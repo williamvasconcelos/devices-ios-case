@@ -20,6 +20,9 @@ protocol DeviceLocalStoreProtocol: Sendable {
     /// Removes a sent change and stores the server's version of the device, unless the change was modified
     /// meanwhile (different revision).
     func completeOperation(deviceID: String, revision: Int, serverDevice: Device?) async throws
+    /// Saves `failedAttempts` and `mayHaveBeenApplied` of a change that failed to send, unless it was modified
+    /// meanwhile (different revision).
+    func recordFailedAttempt(_ operation: PendingOperation) async throws
     func discardOperation(deviceID: String) async throws
     /// Replaces a local-only device (temporary id) with the one the server created.
     func completeCreate(localID: String, created: Device, revision: Int) async throws

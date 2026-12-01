@@ -11,4 +11,8 @@ enum PendingOperationRecordKeys {
     static let macAddress = "macAddress"
     static let createdAt = "createdAt"
     static let revision = "revision"
+    /// Model version 2.
+    static let failedAttempts = "failedAttempts"
+    /// Model version 2.
+    static let mayHaveBeenApplied = "mayHaveBeenApplied"
 }

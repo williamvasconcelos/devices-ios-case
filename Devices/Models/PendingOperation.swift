@@ -11,20 +11,38 @@ struct PendingOperation: Hashable, Sendable {
     var createdAt: Date
     /// Bumped on every merge. Lets the sync tell whether the user changed the operation while it was being sent.
     var revision: Int
+    /// Sends the server answered with a failure (5xx, unreadable response). After a few, the change is dropped.
+    var failedAttempts: Int
+    /// An earlier send got no answer (timeout), so the server may already have applied it. Before sending a create
+    /// again, the sync looks for the device on the server, so a slow response never becomes a duplicate.
+    var mayHaveBeenApplied: Bool
 
-    init(deviceID: String, action: PendingOperationAction, createdAt: Date = Date(), revision: Int = 0) {
+    init(
+        deviceID: String,
+        action: PendingOperationAction,
+        createdAt: Date = Date(),
+        revision: Int = 0,
+        failedAttempts: Int = 0,
+        mayHaveBeenApplied: Bool = false
+    ) {
         self.deviceID = deviceID
         self.action = action
         self.createdAt = createdAt
         self.revision = revision
+        self.failedAttempts = failedAttempts
+        self.mayHaveBeenApplied = mayHaveBeenApplied
     }
 
     /// Merges a new change into the one already queued for the same device.
     /// Returns `nil` when they cancel out (a device created and deleted offline never reaches the server).
+    ///
+    /// New data gets a fresh count of failed attempts. `mayHaveBeenApplied` is kept: an earlier attempt may still
+    /// be on the server, whatever the user changed since.
     static func merge(_ existing: PendingOperation?, with new: PendingOperation) -> PendingOperation? {
         guard let existing else { return new }
         var merged = existing
         merged.revision = existing.revision + 1
+        merged.failedAttempts = 0
         switch (existing.action, new.action) {
         case let (.create, .update(draft)), let (.create, .create(draft)):
             merged.action = .create(draft)
