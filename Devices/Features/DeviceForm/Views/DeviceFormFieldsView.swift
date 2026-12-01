@@ -35,7 +35,9 @@ struct DeviceFormFieldsView: View {
                 .never)
             .autocorrectionDisabled(field != .name)
             .keyboardType(keyboard(for: field))
-            .textContentType(field == .username ? .username : field == .password ? .password : nil)
+            // No `.username`/`.password` content types: these are the device's credentials, not the user's account,
+            // and those types make iOS offer to save them in the user's passwords.
+            .textContentType(nil)
             .accessibilityIdentifier("field-\(field.rawValue)")
     }
 

@@ -5,10 +5,11 @@ enum MACAddress {
         raw.uppercased().filter { !":-. ".contains($0) }
     }
 
-    /// True when the normalized value has exactly 12 hex digits.
+    /// True when the normalized value has exactly 12 ASCII hex digits. (`Character.isHexDigit` alone also accepts
+    /// full-width digits, such as "０", which the API rejects.)
     static func isValid(_ raw: String) -> Bool {
         let value = normalize(raw)
-        return value.count == 12 && value.allSatisfy(\.isHexDigit)
+        return value.count == 12 && value.allSatisfy { $0.isASCII && $0.isHexDigit }
     }
 
     /// `A0B1C2D3E4F5` → `A0:B1:C2:D3:E4:F5`. Values that aren't valid MACs come back unchanged.

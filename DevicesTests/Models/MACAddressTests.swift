@@ -8,7 +8,10 @@ struct MACAddressTests {
         #expect(MACAddress.isValid(raw))
     }
 
-    @Test(arguments: ["", "A0B1C2D3E4", "A0B1C2D3E4F5A6", "G0B1C2D3E4F5", "A0:B1:C2:D3:E4:Z5"])
+    @Test(arguments: [
+        "", "A0B1C2D3E4", "A0B1C2D3E4F5A6", "G0B1C2D3E4F5", "A0:B1:C2:D3:E4:Z5",
+        "ＡＢＣＤＥＦ１２３４５６" // full-width letters and digits pass `isHexDigit`, but the API wants ASCII
+    ])
     func test_rejectsInvalidValues(raw: String) {
         #expect(!MACAddress.isValid(raw))
     }
