@@ -6,9 +6,10 @@ struct TimeoutError: Error {}
 ///
 /// Only the database integration tests use this: the store emits after a save on its own background queue, so
 /// the test has to wait for that emission. The timeout is a safety net against a hang (the test fails instead of
-/// blocking the run), not a timing assumption: the value arrives as soon as the save completes.
+/// blocking the run), not a timing assumption: the value arrives as soon as the save completes. It is generous on
+/// purpose: on a loaded CI runner, with the whole suite running in parallel, 3 seconds proved too short.
 func firstValue<T: Sendable>(
-    of stream: AsyncStream<T>, timeout: Duration = .seconds(3), where predicate: @escaping @Sendable (T) -> Bool = { _ in true }
+    of stream: AsyncStream<T>, timeout: Duration = .seconds(30), where predicate: @escaping @Sendable (T) -> Bool = { _ in true }
 ) async throws -> T {
     try await withThrowingTaskGroup(of: T?.self) { group in
         group.addTask {
