@@ -26,8 +26,10 @@ struct OfflineViewModelTests {
     }
 
     /// Waits on events only (the sync reaching the gate, the network script being handled): no clock involved.
-    /// The time limit just keeps a regression (a network loop that waits for the sync) from hanging the run.
-    @Test(.timeLimit(.minutes(1)))
+    /// The time limit just keeps a regression (a network loop that waits for the sync) from hanging the run. It is
+    /// generous because on a CI runner the main actor can stay busy rendering snapshots for over a minute, and
+    /// every step of this test waits for its turn there.
+    @Test(.timeLimit(.minutes(5)))
     func test_start_whileTheReconnectSyncRuns_theBannerStillFollowsTheConnection() async {
         let gate = TestGate()
         repository.emissions = [] // no database value: the only sync is the one the reconnection asks for
