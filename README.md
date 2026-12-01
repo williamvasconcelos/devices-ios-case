@@ -323,7 +323,7 @@ O arquivo usa a proteção `completeUnlessOpen`: com o aparelho bloqueado, ele f
 | Coordinator para a navegação | As telas não se conhecem; rotas testáveis sem UI; a lógica que antes estava espalhada (pilha, sheets, ação pendente da bottom sheet, alerta) fica num lugar só; ações de dados voltam para o ViewModel | Uma camada a mais para um app de 3 telas |
 | DI com `@Injected` + container próprio | Sem bibliotecas; dependências trocáveis por mocks; container *task-local* nos testes | Uma dependência não registrada só aparece em execução, não na compilação (mitigado: o container tem todos os campos obrigatórios, e nos testes um container esquecido para a execução na hora) |
 | Snapshots só de componentes, sem controles do sistema | Imagens estáveis entre versões do iOS (testado no 26.0 e no 26.3, com todos os pixels comparados) | Barra de navegação e seletor de tipo não são comparados por imagem; os testes de UI cobrem o funcionamento deles |
-| Testes de unidade no simulador | Tudo num target só, com Swift Testing em paralelo | Mais lentos que testes no macOS (~2 min no CI) |
+| Testes de unidade no simulador | Tudo num target só, com Swift Testing em paralelo | Mais lentos que testes no macOS: no CI, com o SDK do iOS 26, a suíte leva uns 7 min |
 | Swift 6 + concorrência estrita | Erros de concorrência viram erros de compilação | Exige cuidado com Core Data (objetos não-`Sendable`) |
 | Exceção de ATS só para o host da API | A API do case é HTTP puro | Tráfego sem TLS; em produção seria HTTPS |
 | Core Data (não Realm/GRDB) | Nativo, sem dependências e listado no case | API mais verbosa; exige disciplina de contexto com Swift 6 |
