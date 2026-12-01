@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Talks to `/video-devices` and `/alarm-centrals`. Every error leaves as `DeviceError`.
 struct DeviceService: DeviceServiceProtocol {
@@ -63,9 +64,16 @@ struct DeviceService: DeviceServiceProtocol {
         do {
             (data, response) = try await client.send(request)
         } catch {
-            throw DeviceErrorMapper.map(error)
+            let deviceError = DeviceErrorMapper.map(error)
+            if deviceError != .cancelled {
+                let reason = String(describing: deviceError)
+                Logger.network.error("\(method, privacy: .public) \(path, privacy: .public) failed: \(reason, privacy: .public)")
+            }
+            throw deviceError
         }
         guard (200 ..< 300).contains(response.statusCode) else {
+            // Method, path and status only: never the token (header) or the body (it may carry passwords).
+            Logger.network.error("\(method, privacy: .public) \(path, privacy: .public) returned \(response.statusCode)")
             throw DeviceErrorMapper.map(statusCode: response.statusCode, body: data)
         }
         return data
