@@ -3,8 +3,8 @@ import SwiftUI
 /// Color tokens from the style guide (light) plus a derived dark theme (the guide has none).
 ///
 /// Accessibility: the brand green `#00B26B` (2.8:1 on white) and the guide's grey `#9DB3BD` (2.2:1) are below the
-/// 4.5:1 text contrast minimum. They stay for fills, icons, borders and placeholders; text that must be read uses
-/// `primaryText` (`#007A4A`, 5.4:1) and `textSecondary` (`#5F7379`, 5:1).
+/// 4.5:1 text contrast minimum. They stay for fills, icons and borders; all text, placeholders included, uses
+/// `textPrimary`, `primaryText` (`#007A4A`, 5.4:1) or `textSecondary` (`#5F7379`, 5:1).
 public enum Palette {
     /// Brand green: selected states, icons, focus borders, filled buttons.
     public static let primary = Color(light: 0x00B26B, dark: 0x2ECC8A)
@@ -15,7 +15,7 @@ public enum Palette {
 
     public static let textPrimary = Color(light: 0x253B40, dark: 0xE8EEF0)
     public static let textSecondary = Color(light: 0x5F7379, dark: 0x9DB3BD)
-    /// Placeholders and decorative icons only.
+    /// Decorative icons only: too light for text.
     public static let textTertiary = Color(light: 0x9DB3BD, dark: 0x6B7E86)
 
     public static let background = Color(light: 0xFFFFFF, dark: 0x121417)
@@ -23,7 +23,6 @@ public enum Palette {
     public static let surface = Color(light: 0xFAFAFA, dark: 0x1C1F22)
     /// Chips, search field, subtle fills.
     public static let surfaceStrong = Color(light: 0xF1F1F1, dark: 0x2A2E32)
-    public static let border = Color(light: 0xDEDFE0, dark: 0x3A3F44)
     public static let buttonBorder = Color(light: 0xBEC2C4, dark: 0x50565C)
 
     public static let error = Color(light: 0xD72736, dark: 0xFF6B6B)

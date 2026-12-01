@@ -52,9 +52,12 @@ func assertComponentSnapshot(
         .background(Palette.background)
         .environment(\.colorScheme, appearance.colorScheme)
         .dynamicTypeSize(appearance.dynamicTypeSize)
+    // Every pixel must match (`precision: 1`), each within the eye's tolerance (`perceptualPrecision: 0.98`), which
+    // absorbs anti-aliasing differences between iOS versions. Allowing a share of pixels to differ entirely
+    // (`precision` below 1) let a text color change pass unnoticed.
     assertSnapshot(
         of: framed,
-        as: .image(precision: 0.99, perceptualPrecision: 0.98, layout: .sizeThatFits, traits: appearance.traits),
+        as: .image(precision: 1, perceptualPrecision: 0.98, layout: .sizeThatFits, traits: appearance.traits),
         named: appearance.rawValue,
         fileID: fileID,
         file: file,

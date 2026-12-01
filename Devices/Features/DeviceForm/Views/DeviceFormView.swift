@@ -57,8 +57,9 @@ struct DeviceFormView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.textPrimary)
             Picker("Tipo de dispositivo", selection: $viewModel.kind) {
-                Text("Alarme").tag(DeviceKind.alarm)
-                Text("Vídeo").tag(DeviceKind.video)
+                ForEach([DeviceKind.alarm, .video], id: \.self) { kind in // the prototype's order
+                    Text(kind.title).tag(kind)
+                }
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("kind-picker")

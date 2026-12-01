@@ -57,20 +57,17 @@ struct DeviceInfoView: View {
         }
     }
 
+    /// Icon and name. The kind is the "Tipo" row right below, so it isn't repeated here.
     private func header(for device: Device) -> some View {
         HStack(spacing: Spacing.m) {
             DeviceIcon(device.kind)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(device.name)
-                    .font(.headline)
-                    .foregroundStyle(Palette.textPrimary)
-                Text(device.kind == .video ? "Câmera" : "Central de alarme")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-            }
+            Text(device.name)
+                .font(.headline)
+                .foregroundStyle(Palette.textPrimary)
         }
         .padding(.vertical, Spacing.xs)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func rowView(_ row: DeviceInfoRow) -> some View {

@@ -78,8 +78,9 @@ public struct OutlinedTextField: View {
         isFocused || !text.isEmpty
     }
 
+    /// With the field empty, this is the only visible label, so it needs text contrast (`textSecondary`, 5:1).
     private var placeholder: Text? {
-        isFloating ? nil : Text(label).foregroundColor(Palette.textTertiary)
+        isFloating ? nil : Text(label).foregroundColor(Palette.textSecondary)
     }
 
     @ViewBuilder private var floatingLabel: some View {

@@ -1,7 +1,8 @@
 import DesignSystem
 import SwiftUI
 
-/// The prototype's bottom sheet: Informações, Editar, Marcar/Desmarcar favorito, Remover.
+/// The prototype's bottom sheet: Informações, Editar, Marcar/Desmarcar favorito, Remover. The case's text lists
+/// "Editar dispositivo" first; the prototype's order wins, as the design reference (see docs/discovery.md).
 struct DeviceActionsSheetView: View {
     let device: Device
     let onSelect: (DeviceAction) -> Void

@@ -48,10 +48,11 @@ Wireframes 360×800 em Material 3 (Android). Telas: lista (Todos/Favoritos/Câme
 
 Style guide: Open Sans 400/600; paleta clara com 12 cores (primária `#00B26B`, texto `#253B40`, erro `#D72736`, snackbar `#1A1B1D`…); ícones de linha 24 px; campo outlined com estados vazio/preenchido/erro/foco. **Não define tema escuro.**
 
-### Divergências entre o design e a API
+### Divergências entre o design, o texto do case e a API
 
 1. O MAC aparece formatado (`A0:B1:C2:D3:E4:F5`), mas a API usa sem separadores → armazenar cru, exibir formatado, aceitar ambos na digitação.
 2. "Ativo" na tela de informações não existe na API → omitido.
 3. A tela de informações do alarme mostra "Tipo: Vídeo" (erro de cópia) → exibimos "Alarme".
 4. Editar não tem seletor de tipo → o tipo é imutável depois da criação.
 5. Informações não mostra a senha → a senha só aparece (mascarada) no formulário de edição.
+6. O texto do case lista as ações da bottom sheet começando por "Editar dispositivo"; o protótipo mostra Informações, Editar, Marcar/Desmarcar favorito e Remover → seguimos a ordem do protótipo, que é a referência visual.
