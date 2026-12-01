@@ -17,16 +17,16 @@ struct DeviceRepositoryTests {
     @Test func test_refreshStoresBothKinds() async throws {
         await remote.set(.video, .success([Fixture.camera]))
         await remote.set(.alarm, .success([Fixture.alarm]))
-        try await repository.refresh()
+        #expect(await repository.refresh() == SyncOutcome())
         #expect(try await Set(local.fetchDevices().map(\.id)) == ["v1", "a1"])
     }
 
     @Test func test_refreshKeepsFavorites() async throws {
         await remote.set(.video, .success([Fixture.camera]))
-        try await repository.refresh()
+        _ = await repository.refresh()
         try await repository.setFavorite(true, deviceID: "v1")
 
-        try await repository.refresh()
+        _ = await repository.refresh()
 
         #expect(try await local.device(id: "v1")?.isFavorite == true)
     }
@@ -34,11 +34,11 @@ struct DeviceRepositoryTests {
     @Test func test_offlineRefreshKeepsLastSyncedDataAndReportsOffline() async throws {
         await remote.set(.video, .success([Fixture.camera]))
         await remote.set(.alarm, .success([Fixture.alarm]))
-        try await repository.refresh()
+        _ = await repository.refresh()
 
         await remote.set(.video, .failure(.offline))
         await remote.set(.alarm, .failure(.offline))
-        await #expect(throws: DeviceError.offline) { try await repository.refresh() }
+        #expect(await repository.refresh().error == .offline)
 
         #expect(try await Set(local.fetchDevices().map(\.id)) == ["v1", "a1"])
     }
@@ -48,7 +48,7 @@ struct DeviceRepositoryTests {
         await remote.set(.video, .failure(.timeout))
         await remote.set(.alarm, .success([Fixture.alarm]))
 
-        await #expect(throws: DeviceError.timeout) { try await repository.refresh() }
+        #expect(await repository.refresh().error == .timeout)
 
         // Alarm synced; the video list wasn't touched because its request failed.
         #expect(try await Set(local.fetchDevices().map(\.id)) == ["v1", "a1"])
@@ -106,7 +106,7 @@ struct DeviceRepositoryTests {
     }
 
     /// A timeout may mean the server did receive the request, so it isn't queued (no risk of applying it twice):
-    /// the user sees the error and the device stays. (Offline deletes are queued; see OfflineRepositoryTests.)
+    /// the user sees the error and the device stays. (Offline deletes are queued; see OfflineQueueTests.)
     @Test func test_failedDeleteKeepsTheDevice() async throws {
         try await local.upsert(Fixture.alarm)
         await remote.setDeleteError(.timeout)

@@ -20,7 +20,7 @@ struct DeviceListViewModelTests {
         #expect(sut.content == .loading)
     }
 
-    @Test func test_start_withStoredDevices_showsThemAndSyncsOutboxBeforeFetching() async {
+    @Test func test_start_withStoredDevices_showsThemAndSyncsOnce() async {
         repository.emissions = [[Fixture.camera, Fixture.alarm]]
         let sut = makeSUT()
 
@@ -28,7 +28,7 @@ struct DeviceListViewModelTests {
 
         #expect(sut.content == .devices([Fixture.camera, Fixture.alarm]))
         #expect(sut.subtitle == "2 dispositivos")
-        #expect(repository.calls == [.syncPendingChanges, .refresh])
+        #expect(repository.calls == [.refresh]) // the repository sends the outbox and fetches in one call
     }
 
     @Test func test_start_whenDatabaseChanges_showsTheLatestData() async {
@@ -59,7 +59,7 @@ struct DeviceListViewModelTests {
     }
 
     @Test func test_start_whenFirstSyncFailsWithNothingStored_showsErrorStateWithoutSnackbar() async {
-        repository.refreshResult = .failure(.unauthorized)
+        repository.refreshOutcome = SyncOutcome(error: .unauthorized)
         let sut = makeSUT()
 
         await sut.start()
@@ -70,7 +70,7 @@ struct DeviceListViewModelTests {
 
     @Test func test_start_offlineWithCachedData_keepsListAndShowsSnackbar() async {
         repository.emissions = [[Fixture.camera]]
-        repository.refreshResult = .failure(.offline)
+        repository.refreshOutcome = SyncOutcome(error: .offline)
         let sut = makeSUT()
 
         await sut.start()
@@ -80,11 +80,11 @@ struct DeviceListViewModelTests {
     }
 
     @Test func test_refresh_afterError_recovers() async {
-        repository.refreshResult = .failure(.offline)
+        repository.refreshOutcome = SyncOutcome(error: .offline)
         let sut = makeSUT()
         await sut.start()
 
-        repository.refreshResult = .success(SyncReport())
+        repository.refreshOutcome = SyncOutcome()
         await sut.refresh()
 
         #expect(sut.content == .empty(.noDevices))
@@ -136,4 +136,49 @@ struct DeviceListViewModelTests {
 
         #expect(snackbar.last == .error("Não foi possível remover. Sem conexão com a internet."))
     }
+
+    // MARK: Cancellation
+
+    @Test func test_start_whenTheSyncIsCancelled_showsNoErrorAndKeepsLoading() async {
+        repository.refreshOutcome = SyncOutcome(error: .cancelled) // e.g. Informações opened during the first sync
+        let sut = makeSUT()
+
+        await sut.start()
+
+        #expect(sut.content == .loading)
+        #expect(snackbar.messages.isEmpty)
+    }
+
+    @Test func test_start_withCachedDataWhenTheSyncIsCancelled_showsNoSnackbar() async {
+        repository.emissions = [[Fixture.camera]]
+        repository.refreshOutcome = SyncOutcome(error: .cancelled)
+        let sut = makeSUT()
+
+        await sut.start()
+
+        #expect(sut.content == .devices([Fixture.camera]))
+        #expect(snackbar.messages.isEmpty)
+    }
+
+    @Test func test_start_againAfterACancelledSync_triesTheSyncAgain() async {
+        repository.refreshOutcome = SyncOutcome(error: .cancelled)
+        let sut = makeSUT()
+        await sut.start() // the screen closed mid-sync
+
+        repository.refreshOutcome = SyncOutcome()
+        await sut.start() // and appeared again
+
+        #expect(repository.calls == [.refresh, .refresh])
+        #expect(sut.content == .empty(.noDevices))
+    }
+
+    @Test func test_start_againAfterACompletedSync_doesNotSyncAgain() async {
+        let sut = makeSUT()
+        await sut.start()
+
+        await sut.start() // back from Informações
+
+        #expect(repository.calls == [.refresh])
+    }
+
 }

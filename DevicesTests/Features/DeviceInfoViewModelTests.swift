@@ -42,7 +42,17 @@ struct DeviceInfoViewModelTests {
         #expect(sut.wasRemoved)
     }
 
-    @Test func test_toggleFavorite_marksItLocally() async {
+    @Test func test_start_whenTheDeviceIsAlreadyGone_asksTheScreenToCloseInsteadOfLoadingForever() async {
+        repository.emissions = [[Fixture.alarm]] // e.g. a sync removed it between the tap and the screen opening
+        let sut = makeSUT(deviceID: "v1")
+
+        await sut.start()
+
+        #expect(sut.device == nil)
+        #expect(sut.wasRemoved)
+    }
+
+    @Test func test_toggleFavorite_marksItLocallyAndConfirmsIt() async {
         repository.emissions = [[Fixture.camera]]
         let sut = makeSUT(deviceID: "v1")
         await sut.start()
@@ -50,6 +60,7 @@ struct DeviceInfoViewModelTests {
         await sut.toggleFavorite()
 
         #expect(repository.calls == [.setFavorite(id: "v1", isFavorite: true)])
+        #expect(snackbar.messages == [.success("Adicionado aos favoritos")]) // same feedback as from the list
     }
 
     @Test func test_toggleFavorite_whenStorageFails_reportsIt() async {

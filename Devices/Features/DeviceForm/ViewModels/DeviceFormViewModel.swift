@@ -112,7 +112,7 @@ final class DeviceFormViewModel: ObservableObject {
             }
             return true
         } catch {
-            handle(deviceError(error))
+            handle(DeviceError(error))
             return false
         }
     }

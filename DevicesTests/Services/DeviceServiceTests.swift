@@ -84,11 +84,18 @@ struct DeviceServiceTests {
         (.cannotConnectToHost, .offline),
         (.networkConnectionLost, .timeout),
         (.timedOut, .timeout),
+        (.cancelled, .cancelled),
         (.badServerResponse, .unknown)
     ])
     func test_mapsTransportErrors(code: URLError.Code, expected: DeviceError) async {
         let api = DeviceService(configuration: Fixture.config, client: HTTPClientMock(.failure(code)))
         await #expect(throws: expected) { try await api.fetchDevices(kind: .alarm) }
+    }
+
+    @Test func test_cancellationIsReportedAsCancelledNotAsAnError() {
+        #expect(DeviceErrorMapper.map(CancellationError()) == .cancelled)
+        #expect(DeviceError(CancellationError()) == .cancelled)
+        #expect(DeviceError.cancelled.isTransient) // a cancelled sync keeps its queue
     }
 
     @Test func test_malformedJSONIsInvalidResponse() async {

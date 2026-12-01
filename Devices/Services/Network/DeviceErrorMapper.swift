@@ -5,6 +5,7 @@ enum DeviceErrorMapper {
     static func map(_ error: Error) -> DeviceError {
         switch error {
         case let error as DeviceError: return error
+        case is CancellationError: return .cancelled
         case is InvalidResponseError, is DecodingError: return .invalidResponse
         case let error as URLError: return map(error)
         default: return .unknown
@@ -20,6 +21,8 @@ enum DeviceErrorMapper {
              .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed:
             .offline
         case .userAuthenticationRequired: .unauthorized
+        // The task that made the request was cancelled (e.g. the screen closed): not an error.
+        case .cancelled: .cancelled
         default: .unknown
         }
     }

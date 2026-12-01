@@ -15,15 +15,30 @@ struct OfflineViewModelTests {
 
     @Test func test_start_whenConnectionComesBack_sendsQueueAndAnnouncesIt() async {
         repository.emissions = [[Fixture.camera]]
-        repository.syncReport = SyncReport(syncedCount: 2)
+        repository.refreshOutcome = SyncOutcome(report: SyncReport(syncedCount: 2))
         let sut = makeListSUT(network: NetworkMonitorMock(false, true))
 
         await sut.start()
 
         #expect(sut.isOnline)
-        // First sync on launch + the sync on reconnect (if they overlap, the second runs right after the first).
-        #expect(repository.calls == [.syncPendingChanges, .refresh, .syncPendingChanges, .refresh])
+        #expect(repository.calls == [.refresh, .refresh]) // the first sync on launch + the sync on reconnect
         #expect(snackbar.last == .success("2 alterações feitas offline foram sincronizadas"))
+    }
+
+    @Test func test_start_whileTheReconnectSyncRuns_theBannerStillFollowsTheConnection() async throws {
+        let gate = TestGate()
+        repository.emissions = [] // no database value: the only sync is the one the reconnection asks for
+        repository.refreshGate = gate // and it doesn't finish until the test says so
+        let (handled, signalHandled) = AsyncStream<Void>.makeStream()
+        let sut = makeListSUT(network: NetworkMonitorMock(false, true, false) { signalHandled.yield() })
+
+        async let running: Void = sut.start()
+        try await firstValue(of: handled) // every connection change was handled...
+
+        #expect(!sut.isOnline) // ...the last one too, while the sync is still waiting
+        #expect(repository.calls == [.refresh])
+        await gate.open()
+        await running
     }
 
     @Test func test_start_whileOffline_showsBannerWithPendingCount() async {
@@ -38,7 +53,7 @@ struct OfflineViewModelTests {
     }
 
     @Test func test_start_offlineWithNothingStored_invitesToAddAnyway() async {
-        repository.refreshResult = .failure(.offline)
+        repository.refreshOutcome = SyncOutcome(error: .offline)
         let sut = makeListSUT()
 
         await sut.start()
@@ -48,7 +63,7 @@ struct OfflineViewModelTests {
     }
 
     @Test func test_refresh_whenServerRefusesQueuedChanges_explainsWhichOnes() async {
-        repository.syncReport = SyncReport(rejected: ["Garagem"])
+        repository.refreshOutcome = SyncOutcome(report: SyncReport(rejected: ["Garagem"]))
         let sut = makeListSUT()
 
         await sut.refresh()
@@ -57,8 +72,7 @@ struct OfflineViewModelTests {
     }
 
     @Test func test_refresh_whenFetchFailsAfterRefusal_stillAnnouncesTheRefusal() async {
-        repository.syncReport = SyncReport(rejected: ["Garagem"])
-        repository.refreshResult = .failure(.timeout)
+        repository.refreshOutcome = SyncOutcome(report: SyncReport(rejected: ["Garagem"]), error: .timeout)
         let sut = makeListSUT()
 
         await sut.refresh()
@@ -73,7 +87,7 @@ struct OfflineViewModelTests {
         async let second: Void = sut.refresh() // e.g. reconnect while pulling to refresh
         _ = await (first, second)
 
-        #expect(repository.calls == [.syncPendingChanges, .refresh, .syncPendingChanges, .refresh])
+        #expect(repository.calls == [.refresh, .refresh])
     }
 
     @Test func test_delete_whenQueued_saysItWillBeSentLater() async {
@@ -113,6 +127,6 @@ struct OfflineViewModelTests {
 
         await sut.start()
 
-        #expect(sut.rows.last?.value == "Aguardando conexão")
+        #expect(sut.rows.last?.value == "Aguardando sincronização")
     }
 }

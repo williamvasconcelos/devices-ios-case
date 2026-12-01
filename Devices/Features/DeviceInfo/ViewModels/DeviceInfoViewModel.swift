@@ -4,7 +4,8 @@ import Foundation
 @MainActor
 final class DeviceInfoViewModel: ObservableObject {
     @Published private(set) var device: Device?
-    /// Becomes true if the device disappears (removed by the user or by a sync), so the screen can close.
+    /// Becomes true when the device doesn't exist: removed by the user or by a sync while the screen is open, or
+    /// already gone when it opened. The screen then closes instead of loading forever.
     @Published private(set) var wasRemoved = false
 
     let deviceID: String
@@ -29,17 +30,20 @@ final class DeviceInfoViewModel: ObservableObject {
             [type, DeviceInfoRow(label: "MAC Address", value: MACAddress.formatted(info.macAddress), isCopyable: true)]
         }
         if device.isPendingSync {
-            rows.append(DeviceInfoRow(label: "Sincronização", value: "Aguardando conexão", isCopyable: false))
+            // Offline, or online with the queue held back by a server error: either way, not sent yet.
+            rows.append(DeviceInfoRow(label: "Sincronização", value: "Aguardando sincronização", isCopyable: false))
         }
         return rows
     }
 
     func start() async {
+        // `nil` means the device doesn't exist (the repository already follows a device whose temporary id was
+        // replaced by the server's), whether it was there before or not.
         for await device in repository.deviceStream(id: deviceID) {
-            if device == nil, self.device != nil {
+            self.device = device
+            if device == nil {
                 wasRemoved = true
             }
-            self.device = device
         }
     }
 
@@ -47,8 +51,9 @@ final class DeviceInfoViewModel: ObservableObject {
         guard let device else { return }
         do {
             try await repository.setFavorite(!device.isFavorite, deviceID: device.id)
+            snackbar.success(device.favoriteToggleMessage)
         } catch {
-            snackbar.error(deviceError(error).message)
+            snackbar.error(DeviceError(error).message)
         }
     }
 

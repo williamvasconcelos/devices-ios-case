@@ -6,20 +6,21 @@ final class DeviceListViewModel: ObservableObject {
     @Published var searchText = ""
     @Published var filter: DeviceFilter = .all
     @Published private(set) var allDevices: [Device] = []
-    @Published private(set) var isRefreshing = false
     /// Drives the "Sem conexão" banner. Assumed online until the monitor says otherwise.
     @Published private(set) var isOnline = true
+    /// Queued offline changes (deletes included, which have no row on screen). Shown in the banner.
+    @Published private(set) var pendingCount = 0
     @Published private var hasLoadedLocal = false
-    @Published private var hasFinishedFirstRefresh = false
+    /// A sync got an answer (data or an error). Until then, an empty database means "still loading".
+    @Published private var hasCompletedFirstSync = false
     @Published private var refreshError: DeviceError?
 
     @Injected(\.deviceRepository) private var repository
     @Injected(\.snackbar) private var snackbar
     @Injected(\.networkMonitor) private var network
 
-    /// Queued offline changes (deletes included, which have no row on screen). Shown in the banner.
-    @Published private(set) var pendingCount = 0
-    /// A refresh asked for while another was running (e.g. the connection came back mid-refresh) runs right after it.
+    private var isRefreshing = false
+    /// A refresh asked for while another was running (e.g. pull to refresh during a reconnect) runs right after it.
     private var rerunRequested = false
 
     var offlineBannerText: String {
@@ -31,7 +32,7 @@ final class DeviceListViewModel: ObservableObject {
     }
 
     var subtitle: String {
-        pluralDevices(allDevices.count)
+        allDevices.countText
     }
 
     var content: DeviceListContent {
@@ -43,7 +44,7 @@ final class DeviceListViewModel: ObservableObject {
             if let refreshError {
                 return .error(refreshError.message)
             }
-            return hasFinishedFirstRefresh ? .empty(.noDevices) : .loading
+            return hasCompletedFirstSync ? .empty(.noDevices) : .loading
         }
         let visible = allDevices.filtered(by: filter, search: searchText)
         guard visible.isEmpty else { return .devices(visible) }
@@ -53,94 +54,109 @@ final class DeviceListViewModel: ObservableObject {
 
     /// Observes the database and the connection for as long as the calling task lives (use from `.task`).
     ///
-    /// Three structured child tasks, so `start()` returns only when all of them are done (in tests, the mock
-    /// streams end and the test continues with every effect already applied, no waiting):
-    /// - the database stream, which drives the list;
-    /// - the first sync, started after the first local emission, so cached data is on screen before any
-    ///   network result (an offline launch with cached data shows a snackbar, not an error screen);
-    /// - the connection: when it comes back, queued offline changes are sent and the list synced.
+    /// Structured child tasks, so `start()` returns only when all of them are done (in tests, the mock streams end
+    /// and the test continues with every effect already applied, no waiting):
+    /// - the database stream, which drives the list. Its first value asks for the first sync, so cached data is on
+    ///   screen before any network result (an offline launch with cached data shows a snackbar, not an error);
+    /// - the connection: the banner follows it right away, and a reconnection asks for a sync;
+    /// - the sync worker, which runs the requested syncs one after another, so the observers never wait for the
+    ///   network.
     func start() async {
-        let (firstLoad, firstLoadSignal) = AsyncStream<Void>.makeStream()
+        let (syncRequests, requestSync) = AsyncStream<Void>.makeStream()
+        // The first sync, or a new try if the screen closed before the previous one got an answer. Decided here,
+        // once, so it doesn't depend on which child task runs first.
+        let needsFirstSync = !hasCompletedFirstSync
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
-                await self.observeDevices { firstLoadSignal.yield() }
-                firstLoadSignal.finish()
-            }
-            group.addTask {
-                for await _ in firstLoad {
+                for await _ in syncRequests {
                     await self.refresh()
-                    break
                 }
             }
-            group.addTask { await self.observeNetwork() }
+            group.addTask {
+                await withTaskGroup(of: Void.self) { observers in
+                    observers.addTask {
+                        await self.observeDevices {
+                            if needsFirstSync {
+                                requestSync.yield()
+                            }
+                        }
+                    }
+                    observers.addTask { await self.observeNetwork { requestSync.yield() } }
+                }
+                requestSync.finish() // both streams ended (only in tests): the worker finishes what was asked, then stops
+            }
         }
     }
 
-    private func observeDevices(onFirstLoad: @Sendable () -> Void) async {
+    private func observeDevices(onFirstValue: @Sendable () -> Void) async {
+        var isFirstValue = true
         for await devices in repository.devicesStream() {
             // Update the list and the "loaded" flag together, before any suspension point, so the screen never sees
             // devices while still reporting `.loading`.
             allDevices = devices
-            if !hasLoadedLocal {
-                hasLoadedLocal = true
-                onFirstLoad()
+            hasLoadedLocal = true
+            if isFirstValue {
+                isFirstValue = false
+                onFirstValue()
             }
             pendingCount = await repository.pendingChangesCount()
         }
     }
 
-    private func observeNetwork() async {
+    private func observeNetwork(onReconnect: @Sendable () -> Void) async {
         for await online in network.updates() {
             let reconnected = online && !isOnline
             isOnline = online
             if reconnected {
-                await refresh()
+                onReconnect() // queued changes go out with the sync
             }
         }
     }
 
+    /// Syncs with the server: sends queued offline changes, then fetches the lists.
     func refresh() async {
         guard !isRefreshing else {
             rerunRequested = true
             return
         }
         isRefreshing = true
-        defer {
-            isRefreshing = false
-            hasFinishedFirstRefresh = true
-        }
+        defer { isRefreshing = false }
         repeat {
             rerunRequested = false
             await performRefresh()
-        } while rerunRequested
+        } while rerunRequested && !Task.isCancelled
     }
 
-    /// Sends the outbox first and keeps its report, so changes the server refused are announced even if the
-    /// list fetch that follows fails.
     private func performRefresh() async {
-        let sent = await repository.syncPendingChanges()
-        do {
-            let more = try await repository.refresh()
+        let outcome = await repository.refresh()
+        guard let error = outcome.error else {
             refreshError = nil
-            announce(SyncReport(syncedCount: sent.syncedCount + more.syncedCount, rejected: sent.rejected + more.rejected))
-        } catch {
-            let error = deviceError(error)
-            refreshError = error
-            if !sent.rejected.isEmpty {
-                announce(sent) // a refused change outranks the connection error
-            } else if !allDevices.isEmpty {
-                // With local data on screen, a snackbar is enough; with nothing, the error state takes over.
-                snackbar.error(error == .offline ? "Sem conexão. Mostrando os últimos dados sincronizados." : error.message)
-            }
+            hasCompletedFirstSync = true
+            announce(outcome.report)
+            return
+        }
+        guard error != .cancelled else {
+            // The screen closed (or the app left the foreground) mid-sync: nothing failed. What was already sent is
+            // still worth telling, and the next appearance syncs again.
+            announce(outcome.report)
+            return
+        }
+        refreshError = error
+        hasCompletedFirstSync = true
+        if !outcome.report.rejected.isEmpty {
+            announce(outcome.report) // a refused change outranks the connection error
+        } else if !allDevices.isEmpty {
+            // With local data on screen, a snackbar is enough; with nothing, the error state takes over.
+            snackbar.error(error == .offline ? "Sem conexão. Mostrando os últimos dados sincronizados." : error.message)
         }
     }
 
     func toggleFavorite(_ device: Device) async {
         do {
             try await repository.setFavorite(!device.isFavorite, deviceID: device.id)
-            snackbar.success(device.isFavorite ? "Removido dos favoritos" : "Adicionado aos favoritos")
+            snackbar.success(device.favoriteToggleMessage)
         } catch {
-            snackbar.error(deviceError(error).message)
+            snackbar.error(DeviceError(error).message)
         }
     }
 
@@ -150,7 +166,7 @@ final class DeviceListViewModel: ObservableObject {
             snackbar
                 .success(result == .queued ? "Removido. A remoção será enviada quando a conexão voltar." : "Dispositivo removido")
         } catch {
-            snackbar.error("Não foi possível remover. \(deviceError(error).message)")
+            snackbar.error("Não foi possível remover. \(DeviceError(error).message)")
         }
     }
 

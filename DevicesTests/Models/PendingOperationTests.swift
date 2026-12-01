@@ -52,9 +52,19 @@ struct PendingOperationTests {
         #expect(merged?.mayHaveBeenApplied == true) // the earlier attempt may still be on the server
     }
 
-    @Test(arguments: [DeviceError.offline, .timeout, .server(statusCode: 503), .unauthorized])
+    @Test(arguments: [DeviceError.offline, .timeout, .server(statusCode: 503), .unauthorized, .cancelled])
     func test_transientErrorsKeepTheOperation(error: DeviceError) {
         #expect(error.isTransient)
+    }
+
+    @Test(arguments: [DeviceError.server(statusCode: 500), .invalidResponse, .unknown])
+    func test_serverFailuresCountTowardTheRetryLimit(error: DeviceError) {
+        #expect(error.countsTowardRetryLimit)
+    }
+
+    @Test(arguments: [DeviceError.offline, .timeout, .unauthorized, .missingConfiguration, .storage, .cancelled])
+    func test_connectionAndSetupErrorsNeverCountTowardTheRetryLimit(error: DeviceError) {
+        #expect(!error.countsTowardRetryLimit)
     }
 
     @Test(arguments: [DeviceError.conflict, .invalidData(["x"]), .notFound])

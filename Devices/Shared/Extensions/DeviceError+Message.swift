@@ -13,12 +13,8 @@ extension DeviceError {
         case let .server(statusCode): "Erro no servidor (\(statusCode)). Tente novamente."
         case .invalidResponse: "Resposta inesperada do servidor."
         case .storage: "Não foi possível acessar os dados salvos no aparelho."
+        case .cancelled: "Operação cancelada."
         case .unknown: "Algo deu errado. Tente novamente."
         }
     }
-}
-
-/// Maps any error from the repository to `DeviceError`.
-func deviceError(_ error: Error) -> DeviceError {
-    error as? DeviceError ?? .unknown
 }
