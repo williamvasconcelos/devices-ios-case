@@ -181,4 +181,15 @@ struct DeviceListViewModelTests {
         #expect(repository.calls == [.refresh])
     }
 
+    // MARK: Storage
+
+    @Test func test_storageWarning_onlyWhenTheDatabaseIsTemporary() {
+        let normal = makeSUT()
+        let temporary = withDependencies(.mock(repository: repository, isStorageTemporary: true)) {
+            DeviceListViewModel()
+        }
+
+        #expect(normal.storageWarning == nil)
+        #expect(temporary.storageWarning?.hasPrefix("Não foi possível abrir os dados salvos") == true)
+    }
 }

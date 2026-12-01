@@ -19,6 +19,7 @@ final class DeviceListViewModel: ObservableObject, DeviceActionHandling {
     @Injected(\.deviceRepository) private var repository
     @Injected(\.snackbar) private var snackbar
     @Injected(\.networkMonitor) private var network
+    @Injected(\.isStorageTemporary) private var isStorageTemporary
 
     private var isRefreshing = false
     /// A refresh asked for while another was running (e.g. pull to refresh during a reconnect) runs right after it.
@@ -30,6 +31,12 @@ final class DeviceListViewModel: ObservableObject, DeviceActionHandling {
         case 1: "Sem conexão. 1 alteração aguardando envio."
         default: "Sem conexão. \(pendingCount) alterações aguardando envio."
         }
+    }
+
+    /// Shown above the list when the database on disk couldn't be opened (see `DependencyContainer.live()`).
+    var storageWarning: String? {
+        guard isStorageTemporary else { return nil }
+        return "Não foi possível abrir os dados salvos no aparelho. Nesta sessão, nada fica guardado depois que o app é fechado."
     }
 
     var subtitle: String {

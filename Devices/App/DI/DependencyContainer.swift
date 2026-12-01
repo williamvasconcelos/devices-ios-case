@@ -16,6 +16,9 @@ struct DependencyContainer: Sendable {
     var snackbar: any SnackbarServiceProtocol
     /// What the snackbar host on screen observes. Same object as `snackbar` in the app.
     var snackbarPresenter: SnackbarService
+    /// True when the database on disk couldn't be opened and an in-memory one is used instead: the app works, but
+    /// nothing survives a restart. The list tells the user.
+    var isStorageTemporary = false
 
     @TaskLocal static var scoped: DependencyContainer?
 
@@ -58,21 +61,24 @@ extension DependencyContainer {
             service = UnconfiguredDeviceService()
         }
         let localStore: DeviceLocalStoreProtocol
+        var isStorageTemporary = false
         do {
             localStore = try DeviceLocalStore(storeType: .persistent)
         } catch {
-            // Keep the app usable (online only) instead of crashing.
+            // Keep the app usable (the list explains that nothing will be kept) instead of crashing.
             Logger.app.fault("Persistent store failed to load: \(String(describing: error), privacy: .public)")
             // An in-memory store only fails if the model itself is broken: nothing sensible is left to do then.
             // swiftlint:disable:next force_try
             localStore = try! DeviceLocalStore(storeType: .inMemory)
+            isStorageTemporary = true
         }
         let snackbar = SnackbarService()
         return DependencyContainer(
             deviceRepository: DeviceRepository(service: service, localStore: localStore),
             networkMonitor: NetworkMonitor(),
             snackbar: snackbar,
-            snackbarPresenter: snackbar
+            snackbarPresenter: snackbar,
+            isStorageTemporary: isStorageTemporary
         )
     }
 }

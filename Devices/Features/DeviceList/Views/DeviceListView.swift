@@ -86,6 +86,10 @@ struct DeviceListView: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityIdentifier("device-count")
+            if let warning = viewModel.storageWarning {
+                banner(warning, systemImage: "exclamationmark.triangle")
+                    .accessibilityIdentifier("storage-banner")
+            }
             if !viewModel.isOnline {
                 banner(viewModel.offlineBannerText, systemImage: "wifi.slash")
                     .accessibilityIdentifier("offline-banner")

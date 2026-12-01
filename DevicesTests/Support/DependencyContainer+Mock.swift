@@ -6,13 +6,15 @@ extension DependencyContainer {
     static func mock(
         repository: DeviceRepositoryMock = DeviceRepositoryMock(),
         network: NetworkMonitorMock = NetworkMonitorMock(true),
-        snackbar: SnackbarServiceMock = SnackbarServiceMock()
+        snackbar: SnackbarServiceMock = SnackbarServiceMock(),
+        isStorageTemporary: Bool = false
     ) -> DependencyContainer {
         DependencyContainer(
             deviceRepository: repository,
             networkMonitor: network,
             snackbar: snackbar,
-            snackbarPresenter: SnackbarService()
+            snackbarPresenter: SnackbarService(),
+            isStorageTemporary: isStorageTemporary
         )
     }
 }
