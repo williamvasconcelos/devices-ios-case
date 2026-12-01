@@ -7,7 +7,7 @@ struct SnackbarServiceTests {
     let clock = ClockMock()
 
     @Test func test_success_showsMessageThenDismissesAfterTheDuration() async {
-        let sut = SnackbarService(duration: .seconds(3), clock: clock)
+        let sut = SnackbarService(duration: .seconds(3), clock: clock, isVoiceOverRunning: { false })
 
         sut.success("Ok")
         #expect(sut.current?.text == "Ok")
@@ -18,8 +18,19 @@ struct SnackbarServiceTests {
         #expect(clock.sleeps == [.seconds(3)])
     }
 
+    @Test func test_withVoiceOver_messagesStayLonger() async {
+        let sut = SnackbarService(
+            duration: .seconds(3), accessibleDuration: .seconds(10), clock: clock, isVoiceOverRunning: { true }
+        )
+
+        sut.error("Não foi possível salvar")
+        await sut.dismissTask?.value
+
+        #expect(clock.sleeps == [.seconds(10)])
+    }
+
     @Test func test_newMessage_replacesTheCurrentOneAndCancelsItsTimer() {
-        let sut = SnackbarService(clock: clock)
+        let sut = SnackbarService(clock: clock, isVoiceOverRunning: { false })
 
         sut.success("Primeira")
         let firstTimer = sut.dismissTask
@@ -31,7 +42,7 @@ struct SnackbarServiceTests {
     }
 
     @Test func test_dismiss_hidesTheMessageImmediately() {
-        let sut = SnackbarService(clock: clock)
+        let sut = SnackbarService(clock: clock, isVoiceOverRunning: { false })
         sut.success("Ok")
 
         sut.dismiss()
