@@ -22,7 +22,7 @@ App nativo iOS (Swift + SwiftUI) para listar, consultar, adicionar, editar e rem
 
 ## Requisitos
 
-- Xcode 26.3 (Swift 6), o mesmo do CI. O app compila com versões anteriores, mas é com o SDK do iOS 26 que ele foi testado.
+- Xcode 26.3 (Swift 6), o mesmo do CI: é com ele, e com o SDK do iOS 26, que o app é compilado e testado.
 - iOS 16.0+ (deployment target exigido pelo case)
 - Para os testes de snapshot: simulador **iPhone 17 Pro com iOS 26** (veja [Testes](#testes)).
 - [Homebrew](https://brew.sh) para as ferramentas: `brew install xcodegen swiftlint swiftformat`. O CI usa versões fixas: XcodeGen 2.46.0, SwiftLint 0.65.0 e SwiftFormat 0.64.7 (`scripts/ci/install-tools.sh`).
