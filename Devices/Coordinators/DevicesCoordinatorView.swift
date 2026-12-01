@@ -9,7 +9,8 @@ struct DevicesCoordinatorView: View {
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
-            DeviceListView(viewModel: coordinator.listViewModel)
+            // Built once: the list screen owns its ViewModel; the coordinator only keeps it as action handler.
+            DeviceListView(viewModel: coordinator.makeListViewModel())
                 .navigationDestination(for: DevicesRoute.self, destination: destination)
         }
         .tint(Palette.primaryText)
@@ -18,7 +19,7 @@ struct DevicesCoordinatorView: View {
             Task { await coordinator.confirmDelete(device) }
         }
         // One host for the whole stack (pushed screens included). On the list it sits above the "Adicionar" button.
-        .snackbarHost(snackbar, bottomPadding: coordinator.path.isEmpty ? 64 : Spacing.s)
+        .snackbarHost(snackbar, bottomPadding: coordinator.path.isEmpty ? DeviceListLayout.snackbarClearance : Spacing.s)
         .environmentObject(coordinator)
     }
 

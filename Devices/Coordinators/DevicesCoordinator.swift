@@ -2,7 +2,11 @@ import Foundation
 
 /// Navigation of the devices flow: which screen is pushed, which sheet is open and which removal waits for
 /// confirmation. Views report what the user did ("show info", "edit this") and the coordinator decides where
-/// that leads, so no screen knows about another. ViewModels know nothing about navigation.
+/// that leads, so no screen knows about another.
+///
+/// The coordinator never touches data. When the user decides on a data action (favorite in the actions sheet, a
+/// confirmed removal), it hands the decision to `actionHandler`, the list's ViewModel, which it creates but
+/// doesn't own: the list screen owns its ViewModel and starts it.
 @MainActor
 final class DevicesCoordinator: ObservableObject {
     @Published var path: [DevicesRoute] = []
@@ -10,16 +14,20 @@ final class DevicesCoordinator: ObservableObject {
     /// Waiting for the "Remover dispositivo?" confirmation.
     @Published var deviceToDelete: Device?
 
-    /// The root screen's ViewModel. The coordinator owns it so it can run the actions the flow triggers
-    /// (favorite from the actions sheet, confirmed removal from any screen).
-    let listViewModel: DeviceListViewModel
+    /// Runs the data actions chosen in the flow. Weak: the list screen owns it.
+    weak var actionHandler: (any DeviceActionHandling)?
 
-    /// Navigation chosen in the actions sheet, run only after the sheet is fully gone: presenting a sheet, an
-    /// alert or a push while another sheet is still closing is ignored by SwiftUI.
-    private var afterSheetDismissal: (() -> Void)?
+    /// Chosen in the actions sheet, run only after the sheet is fully gone: presenting a sheet, an alert or a push
+    /// while another sheet is still closing is ignored by SwiftUI. A plain value, so tests can read it.
+    private(set) var actionAfterSheetDismissal: (action: DeviceAction, device: Device)?
 
-    init(listViewModel: DeviceListViewModel? = nil) {
-        self.listViewModel = listViewModel ?? DeviceListViewModel()
+    // MARK: - Screens
+
+    /// Creates the list's ViewModel and keeps it as the handler of the flow's data actions.
+    func makeListViewModel() -> DeviceListViewModel {
+        let viewModel = DeviceListViewModel()
+        actionHandler = viewModel
+        return viewModel
     }
 
     // MARK: - Navigation
@@ -55,21 +63,23 @@ final class DevicesCoordinator: ObservableObject {
         switch action {
         case .toggleFavorite:
             sheet = nil
-            await listViewModel.toggleFavorite(device)
-        case .info:
-            closeSheet { self.showInfo(deviceID: device.id) }
-        case .edit:
-            closeSheet { self.showEditForm(for: device) }
-        case .delete:
-            closeSheet { self.requestDelete(device) }
+            await actionHandler?.toggleFavorite(device)
+        case .info, .edit, .delete:
+            actionAfterSheetDismissal = (action, device)
+            sheet = nil
         }
     }
 
     /// Called by the view when the sheet finished closing.
     func sheetDidDismiss() {
-        let next = afterSheetDismissal
-        afterSheetDismissal = nil
-        next?()
+        guard let (action, device) = actionAfterSheetDismissal else { return }
+        actionAfterSheetDismissal = nil
+        switch action {
+        case .info: showInfo(deviceID: device.id)
+        case .edit: showEditForm(for: device)
+        case .delete: requestDelete(device)
+        case .toggleFavorite: break // runs right away, see `handle`
+        }
     }
 
     // MARK: - Removal
@@ -77,11 +87,6 @@ final class DevicesCoordinator: ObservableObject {
     /// The alert passes the device it showed: its binding may be cleared before the button action runs.
     func confirmDelete(_ device: Device) async {
         deviceToDelete = nil
-        await listViewModel.delete(device)
-    }
-
-    private func closeSheet(then next: @escaping () -> Void) {
-        afterSheetDismissal = next
-        sheet = nil
+        await actionHandler?.delete(device)
     }
 }

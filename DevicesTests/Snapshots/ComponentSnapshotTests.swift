@@ -104,7 +104,7 @@ struct ComponentSnapshotTests {
     }
 
     private func row(_ device: Device) -> some View {
-        DeviceRowView(device: device) {}
+        DeviceRowView(device: device, onOpen: {}, onMore: {})
             .padding(.horizontal, Spacing.l)
     }
 }

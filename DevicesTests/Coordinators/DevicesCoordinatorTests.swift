@@ -1,17 +1,17 @@
 @testable import Devices
 import Testing
 
-/// Navigation rules, without SwiftUI: each intent must lead to the right screen, and actions chosen in the
-/// actions sheet must wait until that sheet is closed.
+/// Navigation rules, without SwiftUI: each intent must lead to the right screen, actions chosen in the actions
+/// sheet must wait until that sheet is closed, and data actions are handed back, never run by the coordinator.
 @MainActor
 struct DevicesCoordinatorTests {
-    let repository = DeviceRepositoryMock()
-    let snackbar = SnackbarServiceMock()
+    /// Kept here because the coordinator only holds it weakly (the list screen owns the real one).
+    let handler = DeviceActionHandlerMock()
 
     private func makeSUT() -> DevicesCoordinator {
-        withDependencies(.mock(repository: repository, snackbar: snackbar)) {
-            DevicesCoordinator()
-        }
+        let sut = DevicesCoordinator()
+        sut.actionHandler = handler
+        return sut
     }
 
     @Test func test_init_startsOnTheListWithNothingPresented() {
@@ -20,6 +20,14 @@ struct DevicesCoordinatorTests {
         #expect(sut.path.isEmpty)
         #expect(sut.sheet == nil)
         #expect(sut.deviceToDelete == nil)
+    }
+
+    @Test func test_makeListViewModel_becomesTheHandlerOfDataActions() {
+        let sut = DevicesCoordinator()
+
+        let viewModel = withDependencies(.mock()) { sut.makeListViewModel() }
+
+        #expect(sut.actionHandler === viewModel)
     }
 
     @Test func test_showInfo_pushesTheInformationScreen() {
@@ -61,9 +69,11 @@ struct DevicesCoordinatorTests {
         await sut.handle(.info, for: Fixture.camera)
         #expect(sut.sheet == nil)
         #expect(sut.path.isEmpty) // still closing: pushing now would be ignored
+        #expect(sut.actionAfterSheetDismissal?.action == .info)
 
         sut.sheetDidDismiss()
         #expect(sut.path == [.info(deviceID: "v1")])
+        #expect(sut.actionAfterSheetDismissal == nil)
     }
 
     @Test func test_handleEdit_opensTheFormAfterTheActionsSheetCloses() async {
@@ -85,18 +95,17 @@ struct DevicesCoordinatorTests {
 
         sut.sheetDidDismiss()
         #expect(sut.deviceToDelete == Fixture.camera)
-        #expect(repository.calls.isEmpty) // nothing removed before the user confirms
+        #expect(handler.calls.isEmpty) // nothing removed before the user confirms
     }
 
-    @Test func test_handleToggleFavorite_closesTheSheetAndMarksTheFavorite() async {
+    @Test func test_handleToggleFavorite_closesTheSheetAndHandsTheActionBack() async {
         let sut = makeSUT()
         sut.showActions(for: Fixture.camera)
 
         await sut.handle(.toggleFavorite, for: Fixture.camera)
 
         #expect(sut.sheet == nil)
-        #expect(repository.calls == [.setFavorite(id: "v1", isFavorite: true)])
-        #expect(snackbar.messages == [.success("Adicionado aos favoritos")])
+        #expect(handler.calls == [.toggleFavorite(id: "v1")])
     }
 
     @Test func test_sheetDidDismiss_withoutAPendingAction_doesNothing() {
@@ -110,15 +119,22 @@ struct DevicesCoordinatorTests {
         #expect(sut.path.isEmpty)
     }
 
-    @Test func test_confirmDelete_removesTheDeviceAndClosesTheConfirmation() async {
+    @Test func test_confirmDelete_closesTheConfirmationAndHandsTheRemovalBack() async {
         let sut = makeSUT()
         sut.requestDelete(Fixture.camera)
 
         await sut.confirmDelete(Fixture.camera)
 
         #expect(sut.deviceToDelete == nil)
-        #expect(repository.calls == [.delete(id: "v1")])
-        #expect(snackbar.messages == [.success("Dispositivo removido")])
+        #expect(handler.calls == [.delete(id: "v1")])
+    }
+
+    @Test func test_confirmDelete_afterTheListIsGone_doesNothing() async {
+        let sut = DevicesCoordinator() // no handler: the list screen and its ViewModel no longer exist
+
+        await sut.confirmDelete(Fixture.camera)
+
+        #expect(sut.deviceToDelete == nil)
     }
 
     @Test func test_deviceWasRemoved_leavesItsInformationScreen() {

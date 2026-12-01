@@ -4,12 +4,18 @@ import SwiftUI
 /// Dashboard: search, filter chips and device cards. Reads only the local database through the ViewModel and
 /// reports navigation (info, actions, add) to the `DevicesCoordinator`.
 struct DeviceListView: View {
-    @ObservedObject var viewModel: DeviceListViewModel
+    @StateObject private var viewModel: DeviceListViewModel
     @EnvironmentObject private var coordinator: DevicesCoordinator
     @Environment(\.scenePhase) private var scenePhase
 
+    /// The ViewModel is created once, the first time the screen appears; later calls reuse it.
+    init(viewModel: @autoclosure @escaping () -> DeviceListViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+    }
+
     var body: some View {
-        list
+        let content = viewModel.content // computed once per update, shared by the list and the overlay
+        list(content)
             .navigationTitle("Meus dispositivos")
             .searchable(
                 text: $viewModel.searchText,
@@ -28,45 +34,50 @@ struct DeviceListView: View {
 
     // MARK: - Content
 
-    private var list: some View {
+    private func list(_ content: DeviceListContent) -> some View {
         List {
             header
                 .listRowInsets(EdgeInsets(top: 0, leading: Spacing.l, bottom: Spacing.s, trailing: Spacing.l))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
-            if case let .devices(devices) = viewModel.content {
+            if case let .devices(devices) = content {
                 ForEach(devices) { device in
-                    DeviceRowView(device: device) { coordinator.showActions(for: device) }
-                        .contentShape(Rectangle())
-                        .onTapGesture { coordinator.showInfo(deviceID: device.id) }
-                        .accessibilityAction(named: "Ver informações") { coordinator.showInfo(deviceID: device.id) }
-                        .listRowInsets(EdgeInsets(top: Spacing.xs, leading: Spacing.l, bottom: Spacing.xs, trailing: Spacing.l))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { coordinator.requestDelete(device) } label: {
-                                Label("Remover", systemImage: "trash")
-                            }
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button { Task { await viewModel.toggleFavorite(device) } } label: {
-                                Label(
-                                    device.isFavorite ? "Desmarcar" : "Favoritar",
-                                    systemImage: device.isFavorite ? "star.slash" : "star"
-                                )
-                            }
-                            .tint(Palette.primary)
-                        }
+                    row(device)
                 }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Palette.background)
-        .overlay { stateOverlay }
-        .animation(.default, value: viewModel.content)
+        .overlay { stateOverlay(content) }
+        .animation(.default, value: content)
         .animation(.default, value: viewModel.isOnline)
+    }
+
+    private func row(_ device: Device) -> some View {
+        DeviceRowView(device: device) {
+            coordinator.showInfo(deviceID: device.id)
+        } onMore: {
+            coordinator.showActions(for: device)
+        }
+        .listRowInsets(EdgeInsets(top: Spacing.xs, leading: Spacing.l, bottom: Spacing.xs, trailing: Spacing.l))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { coordinator.requestDelete(device) } label: {
+                Label("Remover", systemImage: "trash")
+            }
+        }
+        .swipeActions(edge: .leading) {
+            Button { Task { await viewModel.toggleFavorite(device) } } label: {
+                Label(
+                    device.isFavorite ? "Desmarcar" : "Favoritar",
+                    systemImage: device.isFavorite ? "star.slash" : "star"
+                )
+            }
+            .tint(Palette.primary)
+        }
     }
 
     private var header: some View {
@@ -76,7 +87,8 @@ struct DeviceListView: View {
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityIdentifier("device-count")
             if !viewModel.isOnline {
-                offlineBanner
+                banner(viewModel.offlineBannerText, systemImage: "wifi.slash")
+                    .accessibilityIdentifier("offline-banner")
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Spacing.s) {
@@ -91,11 +103,11 @@ struct DeviceListView: View {
         }
     }
 
-    private var offlineBanner: some View {
+    private func banner(_ text: String, systemImage: String) -> some View {
         Label {
-            Text(viewModel.offlineBannerText)
+            Text(text)
         } icon: {
-            Image(systemName: "wifi.slash")
+            Image(systemName: systemImage)
         }
         .font(.footnote)
         .foregroundStyle(Palette.textPrimary)
@@ -103,11 +115,10 @@ struct DeviceListView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.surfaceStrong))
         .transition(.opacity.combined(with: .move(edge: .top)))
-        .accessibilityIdentifier("offline-banner")
     }
 
-    @ViewBuilder private var stateOverlay: some View {
-        switch viewModel.content {
+    @ViewBuilder private func stateOverlay(_ content: DeviceListContent) -> some View {
+        switch content {
         case .loading:
             ProgressView("Carregando dispositivos…")
         case .devices:
@@ -146,7 +157,7 @@ struct DeviceListView: View {
             Label("Adicionar", systemImage: "plus")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: DeviceListLayout.addButtonHeight)
                 .background(Capsule().fill(Palette.surfaceStrong))
         }
         .buttonStyle(.plain)

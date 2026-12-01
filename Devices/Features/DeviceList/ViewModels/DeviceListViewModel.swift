@@ -1,8 +1,9 @@
 import Foundation
 
-/// Dashboard state: local devices (from the database stream), the chip, the search and sync status.
+/// Dashboard state: local devices (from the database stream), the chip, the search and sync status. Also runs the
+/// data actions the devices flow hands back (favorite from the actions sheet, confirmed removal).
 @MainActor
-final class DeviceListViewModel: ObservableObject {
+final class DeviceListViewModel: ObservableObject, DeviceActionHandling {
     @Published var searchText = ""
     @Published var filter: DeviceFilter = .all
     @Published private(set) var allDevices: [Device] = []
