@@ -86,13 +86,17 @@ jobs:
           xcodebuild test-without-building \
             -xctestrun DerivedData/Build/Products/*.xctestrun \
             -destination "id=$(scripts/ci/simulator-id.sh)" \
+            -resultBundlePath unit-tests.xcresult \
             -only-testing:DevicesTests | xcbeautify
-      - name: Upload snapshot differences
+      # On failure: the snapshot differences and the full result bundle (each failure's message and location).
+      - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: snapshot-failures
-          path: snapshot-failures
+          name: unit-test-results
+          path: |
+            snapshot-failures
+            unit-tests.xcresult
           if-no-files-found: ignore
 
   ui-tests:
@@ -113,4 +117,12 @@ jobs:
           xcodebuild test-without-building \
             -xctestrun DerivedData/Build/Products/*.xctestrun \
             -destination "id=$(scripts/ci/simulator-id.sh)" \
+            -resultBundlePath ui-tests.xcresult \
             -only-testing:DevicesUITests | xcbeautify
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-results
+          path: ui-tests.xcresult
+          if-no-files-found: ignore
