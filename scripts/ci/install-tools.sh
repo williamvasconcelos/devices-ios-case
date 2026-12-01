@@ -17,7 +17,8 @@ install() {
     local name=$1 url=$2 sha256=$3
     local dir="${RUNNER_TEMP:-/tmp}/tools/$name"
     mkdir -p "$dir"
-    curl -fsSL --retry 3 -o "$dir.zip" "$url"
+    # Retries any failure, HTTP errors included: the release CDN sometimes answers with a non-standard error.
+    curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$dir.zip" "$url"
     if ! echo "$sha256  $dir.zip" | shasum -a 256 --check --status; then
         echo "::error::$name: the download doesn't match the pinned SHA-256"
         exit 1
