@@ -250,8 +250,20 @@ final class DeviceRepository: DeviceRepositoryProtocol {
                 created = try await mapped { try await self.remote.create(draft) }
             }
             replacements.record(operation.deviceID, replacedBy: created.id) // before the save that swaps the id
-            try await storage {
-                try await self.local.completeCreate(localID: operation.deviceID, created: created, revision: operation.revision)
+            do {
+                try await storage {
+                    try await self.local.completeCreate(
+                        localID: operation.deviceID, created: created, revision: operation.revision
+                    )
+                }
+            } catch {
+                // The server has the device but the swap couldn't be saved: it keeps its temporary id, and the next
+                // sync looks it up on the server instead of creating it again.
+                replacements.forget(operation.deviceID)
+                var unsaved = operation
+                unsaved.mayHaveBeenApplied = true
+                try? await local.recordFailedAttempt(unsaved)
+                throw error
             }
         case let .update(draft):
             let updated = try await mapped { try await self.remote.update(id: operation.deviceID, with: draft) }

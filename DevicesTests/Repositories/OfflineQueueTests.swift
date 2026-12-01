@@ -230,6 +230,26 @@ struct OfflineQueueTests {
         #expect(await remote.calls.filter { $0.hasPrefix("fetch") }.isEmpty)
     }
 
+    @Test func test_aCreateTheServerAcceptedButThatCouldNotBeSaved_isLookedUpInsteadOfSentAgain() async throws {
+        let store = FailingCompleteCreateStore(wrapping: local)
+        let repository = DeviceRepository(service: remote, localStore: store, clock: ClockMock(), idGenerator: IDGeneratorMock())
+        await goOffline()
+        let queued = try await repository.create(Fixture.videoDraft)
+        let onServer = Device(id: "srv-1", name: "Nova câmera", details: Fixture.videoDraft.details)
+        await remote.setCreate(.success(onServer))
+
+        #expect(await repository.syncPendingChanges().error == .storage) // created on the server, not saved here
+        #expect(try await local.pendingOperations().first?.mayHaveBeenApplied == true)
+        #expect(try await firstValue(of: repository.deviceStream(id: queued.id))?.id == queued.id) // id not swapped
+
+        await remote.set(.video, .success([onServer]))
+        let outcome = await repository.syncPendingChanges()
+
+        #expect(outcome.report.syncedCount == 1)
+        #expect(await remote.calls.filter { $0.hasPrefix("create") }.count == 2) // offline try + accepted one, no third
+        #expect(try await local.fetchDevices().map(\.id) == ["srv-1"])
+    }
+
     // MARK: Temporary ids
 
     @Test func test_deviceStream_keepsFollowingADeviceCreatedOfflineAfterItSyncs() async throws {

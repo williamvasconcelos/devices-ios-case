@@ -12,6 +12,11 @@ final class DeviceIDReplacements: Sendable {
         replacements.withLock { $0[temporaryID] = serverID }
     }
 
+    /// Undoes `record` when the swap couldn't be saved: the device still has its temporary id.
+    func forget(_ temporaryID: String) {
+        replacements.withLock { $0[temporaryID] = nil }
+    }
+
     /// The id the device has now: the server's id if `id` was replaced, otherwise `id` itself.
     func currentID(for id: String) -> String {
         replacements.withLock { $0[id] } ?? id
