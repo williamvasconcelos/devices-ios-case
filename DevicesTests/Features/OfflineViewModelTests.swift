@@ -25,7 +25,10 @@ struct OfflineViewModelTests {
         #expect(snackbar.last == .success("2 alterações feitas offline foram sincronizadas"))
     }
 
-    @Test func test_start_whileTheReconnectSyncRuns_theBannerStillFollowsTheConnection() async throws {
+    /// Waits on events only (the sync reaching the gate, the network script being handled): no clock involved.
+    /// The time limit just keeps a regression (a network loop that waits for the sync) from hanging the run.
+    @Test(.timeLimit(.minutes(1)))
+    func test_start_whileTheReconnectSyncRuns_theBannerStillFollowsTheConnection() async {
         let gate = TestGate()
         repository.emissions = [] // no database value: the only sync is the one the reconnection asks for
         repository.refreshGate = gate // and it doesn't finish until the test says so
@@ -33,9 +36,12 @@ struct OfflineViewModelTests {
         let sut = makeListSUT(network: NetworkMonitorMock(false, true, false) { signalHandled.yield() })
 
         async let running: Void = sut.start()
-        try await firstValue(of: handled) // every connection change was handled...
+        await gate.someoneIsWaiting() // the reconnection's sync is running, held at the gate...
+        for await _ in handled { // ...and every connection change after it was still handled
+            break
+        }
 
-        #expect(!sut.isOnline) // ...the last one too, while the sync is still waiting
+        #expect(!sut.isOnline)
         #expect(repository.calls == [.refresh])
         await gate.open()
         await running
