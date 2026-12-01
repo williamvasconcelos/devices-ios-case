@@ -83,7 +83,7 @@ TEST_RUNNER_LIVE_API_TOKEN=<token> xcodebuild test -project Devices.xcodeproj -s
 **Testes determinísticos.** Toda dependência é um protocolo, e cada teste usa um mock com respostas fixas (`DevicesTests/Mocks/`):
 
 - **Tempo e ids são dependências.** `ClockProtocol` e `IDGeneratorProtocol` têm mocks: o snackbar "espera" 3 s sem tempo real passar, e o id temporário de um dispositivo criado offline é sempre `local-id-1`.
-- **Streams finitos.** Os mocks de repositório e de rede emitem uma sequência fixa e terminam. Como `viewModel.start()` usa só tarefas estruturadas, ele retorna quando tudo terminou, e o teste confere o estado final logo depois do `await`. Não há `sleep`, *polling* nem timeout nos testes de ViewModel.
+- **Streams finitos.** Os mocks de repositório e de rede emitem uma sequência fixa e terminam. Como `viewModel.start()` usa só tarefas estruturadas, ele retorna quando tudo terminou, e o teste confere o estado final logo depois do `await`. Não há `sleep` nem *polling* nos testes de ViewModel.
 - **Sem estado global.** O container dos testes é *task-local* (`DependencyContainer.$scoped`), então cada teste vê só os próprios mocks e os testes rodam em paralelo. Um teste que esqueça o `withDependencies` para na hora com uma mensagem, em vez de usar o banco em disco e a API real.
 - **Trabalho em andamento sem relógio.** Quando o teste precisa olhar o estado no meio do caminho (a rede mudando enquanto um sync roda), um `TestGate` segura a chamada do mock até o teste liberar e avisa quando ela chegou. O teste espera eventos, nunca tempo; um `.timeLimit` só impede que uma regressão trave a execução.
 - **Mocks seguros entre threads.** O estado de cada mock fica atrás de um `OSAllocatedUnfairLock`, sem `@unchecked Sendable`, e um mock sem resposta configurada falha só aquele teste.
@@ -98,9 +98,9 @@ Verificação: a suíte de unidade rodou 10 vezes seguidas, em paralelo (2.450 e
 
 Verificação: os 43 snapshots passaram no iOS 26.3 e no iOS 26.0, com `precision: 1`, junto com a suíte de unidade inteira.
 
-Para gravar de novo depois de uma mudança visual intencional, apague a imagem (ou rode com `SNAPSHOT_TESTING_RECORD=all`) e revise o PNG novo no diff. Se um snapshot falhar no CI, as imagens de diferença ficam no artefato `snapshot-failures`.
+Para gravar de novo depois de uma mudança visual intencional, apague a imagem (ou rode com `SNAPSHOT_TESTING_RECORD=all`) e revise o PNG novo no diff. Se um teste falhar no CI, as imagens de diferença dos snapshots e o `.xcresult` (com a mensagem e o local de cada falha) ficam no artefato `unit-test-results`.
 
-A única espera que sobrou está nos testes de integração com o Core Data, que precisam aguardar a notificação de `save` vinda de outra fila. Ali o valor chega assim que a gravação termina, e o timeout serve só como proteção contra travamento.
+A única espera que sobrou está nos testes de integração com o Core Data, que precisam aguardar a notificação de `save` vinda de outra fila. Ali o valor chega assim que a gravação termina, e o timeout serve só como proteção contra travamento. Ele é folgado de propósito (30 s): no CI, com a suíte inteira em paralelo, 3 s não bastaram.
 
 Para abrir o app com dados de exemplo, sem rede, adicione `-ui-testing` aos argumentos de execução do esquema. Variações: `-ui-testing-empty` e `-ui-testing-offline`.
 
