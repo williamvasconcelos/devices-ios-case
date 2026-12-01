@@ -1,5 +1,5 @@
 --swiftversion 6.0
---exclude Packages/DesignSystem/.build,DerivedData
+--exclude Packages/DesignSystem/.build,DerivedData,SourcePackages
 --indent 4
 --maxwidth 130
 --wraparguments before-first

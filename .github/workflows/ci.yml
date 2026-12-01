@@ -10,43 +10,83 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The Xcode used for development, not the runner's default (16.4, iOS 18 SDK): the app is built with the iOS 26
+  # SDK, as on a developer's machine and as when the snapshot references were recorded. Pinned so a new default
+  # on the runner image can't change the result without a commit.
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
 jobs:
   lint:
     runs-on: macos-15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Install tools
-        run: brew install swiftlint swiftformat
+      - name: Install SwiftLint and SwiftFormat (pinned)
+        run: scripts/ci/install-tools.sh swiftlint swiftformat
       - name: SwiftLint
         run: swiftlint lint --strict
       - name: SwiftFormat (check only)
         run: swiftformat --lint .
 
+  build:
+    # Builds the app and both test bundles once; the test jobs below run them without building again.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen (pinned)
+        run: scripts/ci/install-tools.sh xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+      # No Secrets.xcconfig in CI: Base.xcconfig falls back to an empty token. Tests never call the real API.
+      - name: Build for testing (iOS Simulator)
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild build-for-testing \
+            -project Devices.xcodeproj -scheme Devices \
+            -destination "id=$(scripts/ci/simulator-id.sh)" \
+            -derivedDataPath DerivedData \
+            -clonedSourcePackagesDirPath SourcePackages \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify
+      # A tarball keeps the executable bits of the app and test runners (artifacts alone drop them).
+      - name: Pack build products
+        run: tar -czf products.tar.gz -C DerivedData/Build Products
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-products
+          path: products.tar.gz
+          retention-days: 1
+
   unit-tests:
     # ViewModels, coordinator, repository, services, models and view snapshots. Mocks only (plus an in-memory
     # Core Data store): no network.
+    needs: build
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project
-        run: xcodegen generate
-      # No Secrets.xcconfig in CI: Base.xcconfig falls back to an empty token. Tests never call the real API.
-      # Snapshot references were recorded on an iPhone 17 Pro with iOS 26: use the same model and iOS major here.
-      - name: Unit and snapshot tests (iOS Simulator)
+      - uses: actions/checkout@v4 # the snapshot references are read from the source tree
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-products
+      - name: Unpack build products
+        run: mkdir -p DerivedData/Build && tar -xzf products.tar.gz -C DerivedData/Build
+      - name: Unit and snapshot tests
         env:
           TEST_RUNNER_SNAPSHOT_ARTIFACTS: ${{ github.workspace }}/snapshot-failures
           TEST_RUNNER_SNAPSHOT_TESTING_RECORD: never
         run: |
           set -o pipefail
-          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in sorted(d, reverse=True) if 'iOS-26' in r for x in d[r] if x['name'] == 'iPhone 17 Pro'))")
-          xcodebuild -version
-          xcodebuild test \
-            -project Devices.xcodeproj -scheme Devices \
-            -destination "id=$DEVICE_ID" \
-            -only-testing:DevicesTests \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify
+          xcodebuild test-without-building \
+            -xctestrun DerivedData/Build/Products/*.xctestrun \
+            -destination "id=$(scripts/ci/simulator-id.sh)" \
+            -only-testing:DevicesTests | xcbeautify
       - name: Upload snapshot differences
         if: failure()
         uses: actions/upload-artifact@v4
@@ -56,20 +96,21 @@ jobs:
           if-no-files-found: ignore
 
   ui-tests:
-    # Full app build + XCUITest flows, with in-memory sample data (launch argument -ui-testing).
+    # XCUITest flows with in-memory sample data (launch argument -ui-testing).
+    needs: build
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project
-        run: xcodegen generate
-      - name: Build and UI tests (iOS Simulator)
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-products
+      - name: Unpack build products
+        run: mkdir -p DerivedData/Build && tar -xzf products.tar.gz -C DerivedData/Build
+      - name: UI tests
         run: |
           set -o pipefail
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for r in sorted(d, reverse=True) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')))")
-          xcodebuild test \
-            -project Devices.xcodeproj -scheme Devices \
-            -destination "platform=iOS Simulator,name=$DEVICE" \
-            -only-testing:DevicesUITests \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify
+          xcodebuild test-without-building \
+            -xctestrun DerivedData/Build/Products/*.xctestrun \
+            -destination "id=$(scripts/ci/simulator-id.sh)" \
+            -only-testing:DevicesUITests | xcbeautify
